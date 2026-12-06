@@ -372,7 +372,7 @@
     "Check the column settings." : "Tjek kolonneindstillingerne.",
     "Preview: {shown} of {total} table rows. Current report filters apply." : "Forhåndsvisning: {shown} af {total} tabelrækker. De aktuelle rapportfiltre gælder.",
     "This table cannot be previewed. Check the layout and column settings." : "Denne tabel kan ikke forhåndsvises. Tjek layoutet og kolonneindstillingerne.",
-    "Fractional values are displayed as percentages: 0.25 becomes 25%. Calculated percentages keep their existing scale." : "Brøker vises som procent: 0,25 bliver 25 %. Beregnede procenter beholder deres eksisterende skala.",
+    "Fractional values are displayed as percentages: 0.25 becomes 25%. Calculated percentages keep their existing scale." : "Brøker vises som procent: 0,25 bliver 25%. Beregnede procenter beholder deres eksisterende skala.",
     "New in" : "Ny i",
     "View changelog" : "Vis ændringslog",
     "Close" : "Luk",
