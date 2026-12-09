@@ -438,7 +438,7 @@ OC.L10N.register(
     "Limit" : "Limit",
     "Filter release assets via extension" : "Release-Assets über die Erweiterung filtern",
     "Show assets" : "Assets anzeigen",
-    "Personal access token" : "Persönlicher Zugriffsschlüssel",
+    "Personal access token" : "Persönliches Zugriffstoken",
     "optional" : "Optional",
     "Asset" : "Asset",
     "Download count" : "Anzahl der Downloads",
