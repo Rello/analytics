@@ -412,8 +412,12 @@ class ShareMapper
             $parameters += $changes;
             $message .= ' Changed from "%s" to "%s".';
         }
-        // The first three arguments are supported on every supported Nextcloud version.
-        $this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent($message, $parameters));
+        $parameters = array_map(static fn ($value) => $value ?? '', $parameters);
+        $arguments = [$message, $parameters, false];
+        if (method_exists(CriticalActionPerformedEvent::class, 'getOperation')) {
+            $arguments[] = 'analytics.share.' . $action;
+        }
+        $this->eventDispatcher->dispatchTyped(new CriticalActionPerformedEvent(...$arguments));
     }
 
 }

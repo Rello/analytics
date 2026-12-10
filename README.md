@@ -57,6 +57,18 @@ From recurring departmental reports to executive overviews, Analytics brings dat
 - [Register own datasource](https://github.com/Rello/analytics/wiki/Register-own-datasource)
 - [API reference](https://github.com/Rello/analytics/wiki/API)
 
+## Audit log
+
+Sharing actions are recorded in the admin audit log (`admin_audit` app). On Nextcloud 36 and later each entry carries its operation id; older servers log the same message without it. Share passwords and link tokens are never logged.
+
+| Operation | Logged when |
+|---|---|
+| `analytics.share.created` | A report, panorama or dataset is shared |
+| `analytics.share.revoked` | A share is removed |
+| `analytics.share.permissions_changed` | The permissions of a share are changed |
+| `analytics.share.password_changed` | The password of a share link is changed |
+| `analytics.share.domain_changed` | The embedding domain of a share link is changed |
+
 ## Languages
 Support translations on [Transifex](https://app.transifex.com/nextcloud/nextcloud/nextcloud-analytics/).
 
