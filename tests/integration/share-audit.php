@@ -104,9 +104,13 @@ try {
     $mapper->deleteShare($id);
     $check(count($dispatcher->events) === 5, 'Repeated revocation must not emit');
 
+    $operations = ['created', 'permissions_changed', 'domain_changed', 'password_changed', 'revoked'];
     foreach (['The %s', 'The permissions', 'The embedding domain', 'The password', 'The share'] as $index => $action) {
         $event = $dispatcher->events[$index];
         $check(str_starts_with($event->getLogMessage(), $action), 'Correct action name');
+        if (method_exists($event, 'getOperation')) {
+            $check($event->getOperation() === 'analytics.share.' . $operations[$index], 'Correct operation');
+        }
         $rendered = vsprintf($event->getLogMessage(), array_values($event->getParameters()));
         $check(!str_contains($rendered . json_encode($event->getParameters()), 'SECRET'), 'No secret in audit payload');
     }
