@@ -465,7 +465,6 @@ OC.L10N.register(
     "This report is password protected" : "Aquest informe està protegit amb contrasenya",
     "The password is wrong. Try again." : "La contrasenya no és correcta. Torneu-ho a provar.",
     "Password" : "Contrasenya",
-    "Javascript issue" : "Error de Javascript",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "Si veieu aquest missatge, inhabiliteu AdBlock/uBlock per a aquest domini (només).",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "La llista EasyPrivacy està bloquejant alguns scripts a causa d'un filtre comodí per a *analítica*.",
     "More Information …" : "Més informació …",

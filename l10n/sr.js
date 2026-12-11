@@ -465,7 +465,6 @@ OC.L10N.register(
     "This report is password protected" : "Овај извештај је заштићен лозинком",
     "The password is wrong. Try again." : "Лозинка је погрешна. Покушајте поново.",
     "Password" : "Лозинка",
-    "Javascript issue" : "Javascript проблем",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "Ако видите ову поруку, молимо вас да искључите AdBlock/uBlock за овај домен (само за њега).",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "EasyPrivacy листа блокира неке скрипте услед џокер филтера за *analytics*.",
     "More Information …" : "Више информација ...",

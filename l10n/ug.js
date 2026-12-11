@@ -465,7 +465,6 @@ OC.L10N.register(
     "This report is password protected" : "بۇ دوكلات مەخپىي نومۇر بىلەن قوغدىلىدۇ",
     "The password is wrong. Try again." : "پارول خاتا. قايتا سىناڭ.",
     "Password" : "ئىم",
-    "Javascript issue" : "Javascript مەسىلىسى",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "ئەگەر بۇ ئۇچۇرنى كۆرسىڭىز ، (پەقەتلا) بۇ دائىرە ئۈچۈن AdBlock / uBlock نى چەكلەڭ.",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "EasyPrivacy تىزىملىكى * ئانالىز * ئۈچۈن ياۋا كارتا سۈزگۈچ سەۋەبىدىن بەزى ئورگىناللارنى توسۇۋاتىدۇ.",
     "More Information …" : "تېخىمۇ كۆپ ئۇچۇرلار…",

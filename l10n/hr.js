@@ -465,7 +465,6 @@ OC.L10N.register(
     "This report is password protected" : "Ovo izvješće je zaštićeno zaporkom",
     "The password is wrong. Try again." : "Pogrešna zaporka. Pokušajte ponovno.",
     "Password" : "Zaporka",
-    "Javascript issue" : "Problem s JavaScriptom",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "Ako vidite ovu poruku, onemogućite AdBlock/uBlock (samo) za ovu domenu.",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "Popis EasyPrivacy blokira neke skripte zbog filtra sa zamjenskim znakovima za *analytics*.",
     "More Information …" : "Više informacija …",

@@ -481,7 +481,6 @@ OC.L10N.register(
     "This report is password protected" : "See aruanne on kaitstud salasõnaga",
     "The password is wrong. Try again." : "Salasõna on vale. Proovi uuesti.",
     "Password" : "Salasõna",
-    "Javascript issue" : "Javascripti viga",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "Kui sa näed seda teadet, siis palun lülita (vaid) antud domeeni jaoks AdBlock/uBlock välja.",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "EasyPrivacy loend blokeerib mõned skriptid, sest selles on metamärkidega filter *analytics* jaoks.",
     "More Information …" : "Lisateave…",

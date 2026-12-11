@@ -461,7 +461,6 @@ OC.L10N.register(
     "This report is password protected" : "ລາຍງານນີ້ຖືກປ້ອງກັນດ້ວຍລະຫັດຜ່ານ",
     "The password is wrong. Try again." : "ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ. ລອງໃໝ່ອີກຄັ້ງ.",
     "Password" : "ລະຫັດຜ່ານ",
-    "Javascript issue" : "ບັນຫາ Javascript",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "ຖ້າທ່ານເຫັນຂໍ້ຄວາມນີ້, ກະລຸນາປິດການໃຊ້ງານ AdBlock/uBlock ສຳລັບໂດເມນນີ້ (ເທົ່ານັ້ນ).",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "ລາຍການ EasyPrivacy ກຳລັງບລັອກບາງສະຄຣິບ ເນື່ອງຈາກໂຕກອງ wildcard ສຳລັບ *analytics*.",
     "More Information …" : "ຂໍ້ມູນເພີ່ມເຕີມ...",

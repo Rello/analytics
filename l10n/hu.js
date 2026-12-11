@@ -465,7 +465,6 @@ OC.L10N.register(
     "This report is password protected" : "Ez a jelentés jelszóval védett",
     "The password is wrong. Try again." : "A jelszó hibás. Próbálja újra.",
     "Password" : "Jelszó",
-    "Javascript issue" : "Javascript probléma",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "Ha ezt az üzenetet látja, akkor tiltsa le az AdBlockot/uBlockot (csak) ennél a domainnél.",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "Az EasyPrivacy lista blokkol bizonyos parancsfájlokat, mert tartalmazza a *analytics* szűrőfeltételt.",
     "More Information …" : "További információk…",

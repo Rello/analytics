@@ -465,7 +465,6 @@ OC.L10N.register(
     "This report is password protected" : "Þessi skýrsla er varin með lykilorði",
     "The password is wrong. Try again." : "Lykilorðið er rangt. Reyndu aftur.",
     "Password" : "Lykilorð",
-    "Javascript issue" : "JavaScript-vandamál",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "Ef þú sérð þessi skilaboð skaltu slökkva á AdBlock/uBlock fyrir (aðeins) þetta lén.",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "EasyPrivacy-listinn lokar á sumar skriftur vegna algildissíu fyrir *analytics*.",
     "More Information …" : "Frekari upplýsingar …",

@@ -465,7 +465,6 @@ OC.L10N.register(
     "This report is password protected" : "Tämä raportti on suojattu salasanalla",
     "The password is wrong. Try again." : "Salasana on väärin. Yritä uudelleen.",
     "Password" : "Salasana",
-    "Javascript issue" : "Javascript-ongelma",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "Jos näet tämän viestin, ota AdBlock/uBlock pois käytöstä (vain) tällä domainilla.",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "EasyPrivacy-lista estää joitain skriptejä suodattimella *analytics*.",
     "More Information …" : "Lisää tietoa…",

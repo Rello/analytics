@@ -475,7 +475,6 @@ OC.L10N.register(
     "This report is password protected" : "Acest raport este protejat cu parolă",
     "The password is wrong. Try again." : "Parola este incorectă. Încearcă din nou.",
     "Password" : "Parolă",
-    "Javascript issue" : "Problemă JavaScript",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "Dacă vezi acest mesaj, dezactivează AdBlock/uBlock pentru acest domeniu (doar pentru el).",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "Lista EasyPrivacy blochează unele scripturi din cauza unui filtru cu metacaractere pentru *analytics*.",
     "More Information …" : "Mai multe informații …",

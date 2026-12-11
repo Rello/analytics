@@ -481,7 +481,6 @@ OC.L10N.register(
     "This report is password protected" : "此報告受密碼保護",
     "The password is wrong. Try again." : "密碼錯誤，請重試",
     "Password" : "密碼",
-    "Javascript issue" : "Javascript 問題",
     "If you see this message, please disable AdBlock/uBlock for this domain (only)." : "如果您看到此消息，請禁用此域的 AdBlock/uBlock（僅）。",
     "The EasyPrivacy list is blocking some scripts because of a wildcard filter for *analytics*." : "由於 *analytics* 的通配符過濾器，EasyPrivacy 列表阻止了某些腳本的執行。",
     "More Information …" : "更多資訊 ...",

@@ -65,7 +65,6 @@ OC.L10N.register(
     "copy" : "ចម្លង",
     "The password is wrong. Try again." : "ពាក្យ​សម្ងាត់​ខុស​ហើយ។ ព្យាយាម​ម្ដង​ទៀត។",
     "Password" : "ពាក្យសម្ងាត់",
-    "Javascript issue" : "បញ្ហា Javascript ",
     "More Information …" : "មើលព័ត៌មានបន្តែម …",
     "Intro" : "សេចក្តីផ្តើម",
     "Wiki" : "Wiki",
