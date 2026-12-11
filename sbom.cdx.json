@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:b5062594-e046-45bb-ad6e-cff98796f1e6",
+  "serialNumber": "urn:uuid:e75d1bdb-ba76-45ce-9017-d77a2d5a8399",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-25T13:34:18Z",
+    "timestamp": "2026-12-11T18:34:15Z",
     "tools": [
       {
         "vendor": "OpenAI",
@@ -74,7 +74,7 @@
       },
       {
         "name": "local:note",
-        "value": "Root composer.json requires phpoffice/phpspreadsheet *; composer.lock records phpoffice/phpspreadsheet 5.11.0; bundled version is 5.11.0."
+        "value": "Root composer.json requires phpoffice/phpspreadsheet *; composer.lock records phpoffice/phpspreadsheet 5.12.0; bundled version is 5.12.0."
       },
       {
         "name": "local:note",
@@ -303,10 +303,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:composer/phpoffice/phpspreadsheet@5.11.0",
+      "bom-ref": "pkg:composer/phpoffice/phpspreadsheet@5.12.0",
       "group": "phpoffice",
       "name": "phpspreadsheet",
-      "version": "5.11.0",
+      "version": "5.12.0",
       "description": "PHPSpreadsheet - Read, Create and Write Spreadsheet documents in PHP - Spreadsheet engine",
       "scope": "required",
       "licenses": [
@@ -316,7 +316,7 @@
           }
         }
       ],
-      "purl": "pkg:composer/phpoffice/phpspreadsheet@5.11.0",
+      "purl": "pkg:composer/phpoffice/phpspreadsheet@5.12.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -334,7 +334,7 @@
         },
         {
           "name": "local:directory-sha256",
-          "value": "a10feaf9a7a1e876dce38ce4e5043e0c2d66e2d050477a6a1c06e18aaec384bd"
+          "value": "4a1d3244ad6dde878a8a4037b59dc65be2f552da46e9742f16f12835d737f12c"
         },
         {
           "name": "local:metadata-source",
@@ -342,7 +342,7 @@
         },
         {
           "name": "vcs:reference",
-          "value": "3aa1f0d0f3c658b803c18050ac49244d07d96907"
+          "value": "f03bcf6cbcae3a719b9b56c32077379b5cde2190"
         }
       ]
     },
@@ -938,7 +938,7 @@
       "dependsOn": [
         "platform:php",
         "pkg:github/nextcloud/server",
-        "pkg:composer/phpoffice/phpspreadsheet@5.11.0",
+        "pkg:composer/phpoffice/phpspreadsheet@5.12.0",
         "pkg:npm/chart.js@4.4.9",
         "pkg:npm/svgcanvas@2.6.0",
         "pkg:npm/chartjs-adapter-moment@1.0.0",
@@ -980,7 +980,7 @@
       ]
     },
     {
-      "ref": "pkg:composer/phpoffice/phpspreadsheet@5.11.0",
+      "ref": "pkg:composer/phpoffice/phpspreadsheet@5.12.0",
       "dependsOn": [
         "pkg:composer/composer/pcre@3.4.0",
         "pkg:composer/maennchen/zipstream-php@3.1.2",
