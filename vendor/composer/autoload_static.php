@@ -561,6 +561,7 @@ class ComposerStaticInitbae58d66b0357c26ca5c29c77e2a2a8a
         'PhpOffice\\PhpSpreadsheet\\Worksheet\\PageSetup' => __DIR__ . '/..' . '/phpoffice/phpspreadsheet/src/PhpSpreadsheet/Worksheet/PageSetup.php',
         'PhpOffice\\PhpSpreadsheet\\Worksheet\\Pane' => __DIR__ . '/..' . '/phpoffice/phpspreadsheet/src/PhpSpreadsheet/Worksheet/Pane.php',
         'PhpOffice\\PhpSpreadsheet\\Worksheet\\PivotTable\\PivotCacheDefinition' => __DIR__ . '/..' . '/phpoffice/phpspreadsheet/src/PhpSpreadsheet/Worksheet/PivotTable/PivotCacheDefinition.php',
+        'PhpOffice\\PhpSpreadsheet\\Worksheet\\PivotTable\\PivotDataField' => __DIR__ . '/..' . '/phpoffice/phpspreadsheet/src/PhpSpreadsheet/Worksheet/PivotTable/PivotDataField.php',
         'PhpOffice\\PhpSpreadsheet\\Worksheet\\PivotTable\\PivotField' => __DIR__ . '/..' . '/phpoffice/phpspreadsheet/src/PhpSpreadsheet/Worksheet/PivotTable/PivotField.php',
         'PhpOffice\\PhpSpreadsheet\\Worksheet\\PivotTable\\PivotFieldGroup' => __DIR__ . '/..' . '/phpoffice/phpspreadsheet/src/PhpSpreadsheet/Worksheet/PivotTable/PivotFieldGroup.php',
         'PhpOffice\\PhpSpreadsheet\\Worksheet\\PivotTable\\PivotTable' => __DIR__ . '/..' . '/phpoffice/phpspreadsheet/src/PhpSpreadsheet/Worksheet/PivotTable/PivotTable.php',
