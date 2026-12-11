@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
+
 ## 7.3.0 - 2026-11-25
 
 ### Added
