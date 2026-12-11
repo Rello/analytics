@@ -35,6 +35,10 @@ Do not use ILogger. It is deprecated in favor of Psr\Log\LoggerInterface
 
 When changing a column type in a database migration, pass a Doctrine `Type` object, for example `Type::getType(Types::TEXT)`, to `changeColumn()` or `setType()`. Passing a string such as `'text'` can cause a `TypeError` with the bundled Doctrine DBAL version.
 
+### External datasource compatibility
+
+Nextcloud Tables and Forms each maintain an Analytics datasource in their own repository. For every change to Analytics datasource behavior, review both providers for compatibility, including how they register, define options in `getTemplate()`, and use those options and the user identity in `readData()`. This also applies to changes in the source picker, validation, imports, previews, and scheduled data loads. See the [Tables datasource](https://github.com/nextcloud/tables/blob/HEAD/lib/Analytics/AnalyticsDatasource.php) and [Forms datasource](https://github.com/nextcloud/forms/blob/HEAD/lib/Analytics/AnalyticsDatasource.php).
+
 ### Dependency updates and SBOM automation
 
 - Dependency workflow details and manual commands are maintained in [build/SBOM.md](build/SBOM.md). Keep this section as a short guide; update that document when changing the process.
