@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-PLAYWRIGHT_IMAGE="${1:-${PLAYWRIGHT_IMAGE:-nextcloud-playwright:1.58.2-chromium-v1}}"
+PLAYWRIGHT_IMAGE="${1:-${PLAYWRIGHT_IMAGE:-nextcloud-playwright:1.58.2-chromium-v2}}"
 PLAYWRIGHT_VERSION="${PLAYWRIGHT_VERSION:-1.58.2}"
 
 docker build \

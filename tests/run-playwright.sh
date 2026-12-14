@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 UI_ARTIFACT_ROOT="${ROOT_DIR}/tests/ui-artifacts"
 
-PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-nextcloud-playwright:1.58.2-chromium-v1}"
+PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-nextcloud-playwright:1.58.2-chromium-v2}"
 BASE_URL="${BASE_URL:-http://localhost:8035/apps/analytics/}"
 NC_USER="${NC_USER:-admin}"
 NC_PASS="${NC_PASS:-admin}"
@@ -18,6 +18,10 @@ case "${SCENARIO}" in
   full|regression|full-1x-2x)
     SCRIPT_PATH="tests/playwright/full_regression.js"
     FULL_RUN=1
+    ;;
+  accessibility|axe)
+    SCRIPT_PATH="tests/playwright/accessibility.js"
+    ARTIFACT_DIR="${ARTIFACT_DIR:-/work/tests/ui-artifacts}"
     ;;
   10|smoke|navigation)
     SCRIPT_PATH="tests/playwright/10_navigation.js"
@@ -126,7 +130,7 @@ case "${SCENARIO}" in
     ;;
   *)
     echo "Unknown scenario: ${SCENARIO}" >&2
-    echo "Use: full|regression|10|smoke|navigation|11|report|create|report-create|12|group-create|14|sidebar-data|16|sidebar-options|21|filter|22|drilldown|23|sort|25|table-options|26|chart-options|27|refresh|28|translate|29|top-n|30|chart|modal|31|thresholds|options-thresholds|41|datasource-git|42|datasource-json|43|datasource-csv|44|automation-dataload|45|automation-deletion|46|flexible-datasets|47|chart-mapping|48|chart-mapping-compatibility|50|share|navigation-share|51|favorites|navigation-favorites|52|reference-assets|53|panorama-pdf-upload|54|report-transformations|55|dialog-keyboard-mobile|91|report-delete|92|group-delete|<script.js>" >&2
+    echo "Use: accessibility|axe|full|regression|10|smoke|navigation|11|report|create|report-create|12|group-create|14|sidebar-data|16|sidebar-options|21|filter|22|drilldown|23|sort|25|table-options|26|chart-options|27|refresh|28|translate|29|top-n|30|chart|modal|31|thresholds|options-thresholds|41|datasource-git|42|datasource-json|43|datasource-csv|44|automation-dataload|45|automation-deletion|46|flexible-datasets|47|chart-mapping|48|chart-mapping-compatibility|50|share|navigation-share|51|favorites|navigation-favorites|52|reference-assets|53|panorama-pdf-upload|54|report-transformations|55|dialog-keyboard-mobile|91|report-delete|92|group-delete|<script.js>" >&2
     exit 2
     ;;
 esac
@@ -151,6 +155,7 @@ DOCKER_ARGS=(
   --entrypoint node
   -v "${ROOT_DIR}:/work"
   -w /work
+  -e AXE_REPORT_ID -e AXE_PANORAMA_ID
   -e NODE_PATH=/app/node_modules
   -e "BASE_URL=${BASE_URL}"
   -e "NC_USER=${NC_USER}"
