@@ -33,6 +33,12 @@ function inspectLayout() {
     if (r.width < 5 || r.height < 5 || r.bottom <= 0 || r.top >= innerHeight) continue;
     const style = getComputedStyle(el);
     if (style.pointerEvents === 'none' || el.closest('[inert], .hidden-visually')) continue;
+    if (nav.contains(el) && el.matches('a[data-name]') && el.dataset.editing !== 'true') {
+      const label = el.querySelector('bdi[dir="auto"]');
+      if (!label || getComputedStyle(label).textAlign !== (rtl ? 'right' : 'left')) {
+        warn(el, 'Navigation name must follow its own text direction and align with the tree');
+      }
+    }
     if (el.classList.contains('analytics-navigation-icon')) {
       const icon = getComputedStyle(el, '::before');
       const offset = parseFloat(rtl ? icon.right : icon.left);

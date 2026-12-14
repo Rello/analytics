@@ -335,6 +335,13 @@ OCA.Analytics.Navigation = {
         return li;
     },
 
+    setNavigationName: function (anchor, name) {
+        const label = document.createElement('bdi');
+        label.dir = 'auto';
+        label.textContent = name;
+        anchor.replaceChildren(label);
+    },
+
     buildNavigationRow: function (data, rootListId = 'navigationDatasets') {
         let li = document.createElement('li');
         let navigationEntryDiv = document.createElement('div');
@@ -393,7 +400,7 @@ OCA.Analytics.Navigation = {
         }
 
         // also add items to the navigation menu
-        a.innerText = data['name'];
+        OCA.Analytics.Navigation.setNavigationName(a, data['name']);
         a.dataset.id = data['id'];
         a.dataset.type = data['type'];
         a.dataset.name = data['name'];
@@ -1022,6 +1029,7 @@ OCA.Analytics.Navigation = {
 
         const input = document.createElement('input');
         input.type = 'text';
+        input.dir = 'auto';
         input.value = anchor.dataset.name || anchor.textContent.trim();
         input.classList.add('navigationRenameInput');
         input.addEventListener('keydown', function (e) {
@@ -1074,7 +1082,7 @@ OCA.Analytics.Navigation = {
         }
 
         anchor.dataset.name = newName;
-        anchor.innerHTML = newName;
+        OCA.Analytics.Navigation.setNavigationName(anchor, newName);
         if (anchor.dataset.favHtml) {
             anchor.insertAdjacentHTML('beforeend', anchor.dataset.favHtml);
         }

@@ -140,6 +140,19 @@ button, .button {
     line-height: var(--default-clickable-area);
 }
 
+/* Truncate in the name's direction while keeping alignment and clicks on the row. */
+#app-navigation .app-navigation-entry > a > bdi {
+    display: block;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+}
+
+#app-navigation:dir(rtl) .app-navigation-entry > a > bdi {
+    text-align: right;
+}
+
 /* Category icons already identify ordinary items; reclaim their icon space. */
 #app-navigation #navigationDatasets .app-navigation-entry > a.analytics-navigation-label {
     padding-inline-start: 14px;
