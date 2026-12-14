@@ -49,10 +49,10 @@ using in-memory schemas only. No live database changes are made.
   - `./tests/run-playwright.sh`
 - The Playwright container is self-contained:
   - no local `.playwright-browsers` cache is required after cloning the repository
-  - the wrapper builds the local `nextcloud-playwright:1.58.2-chromium-v1` image automatically when it is missing
+  - the wrapper builds the local `nextcloud-playwright:1.58.2-chromium-v2` image automatically when it is missing
 - Rebuild the local Playwright image manually:
   - `./tests/playwright/build-playwright-image.sh`
-- Run the full test suite (stops at the first failure to avoid cascading failures in the shared report):
+- Run the full test suite (stops dependent scenarios at the first failure, then runs the independent accessibility checks):
   - `./tests/run-playwright.sh full`
 - Run single scenario e.g. `10` (smoke/navigation):
   - `./tests/run-playwright.sh 10`
@@ -160,3 +160,30 @@ docker exec -i -u www-data nc35-app-1 php \
 ARTIFACT_DIR=/work/tests/ui-artifacts/legacy-panorama \
   ./tests/run-playwright.sh tests/playwright/panorama_legacy_layout.js
 ```
+
+## Accessibility checks
+
+Every full run includes these checks automatically, including resumed runs.
+Run `./tests/run-playwright.sh accessibility` to isolate them. Use a test account that follows
+the system theme. The shared Playwright image includes axe-core.
+The scenario scans Analytics navigation and content on the desktop overview
+and with the mobile drawer open, then a report and a Panorama. It runs each
+view in light mode, dark mode, light mode with OpenDyslexic and light mode
+with Arabic RTL. Use a dedicated test account without concurrent sessions.
+The last two profiles change real Nextcloud preferences through the settings
+UI and restore them in a finally block. After a forced interruption check
+the account’s font and language before running again.
+
+Geometry checks flag possible overflow, clipping, overlap, covered controls
+and misplaced navigation. Review orange numbered warnings against the JSON
+`layout.warnings` array. Red numbers follow the warnings in axe violation
+node order. The original PNG is retained alongside the annotated copy.
+Layout warnings alone do not fail the run.
+
+It prefers Sales ranking and Business performance, falling back to the first
+entry of each type. Choose pages with visible charts or tables explicitly with
+`AXE_REPORT_ID=301 AXE_PANORAMA_ID=81 ./tests/run-playwright.sh accessibility`
+using IDs from your instance. It checks the theme
+background before scanning. PNG and JSON files are saved in the run’s `accessibility/` subdirectory. Violations fail the run after all scans. Review
+`incomplete` results manually. Screenshots are evidence only. Canvas text is
+outside the scope of these DOM checks.

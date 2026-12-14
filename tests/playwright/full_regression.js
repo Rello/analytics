@@ -16,6 +16,7 @@ const groupName = process.env.GROUP_NAME || `Playwright Regression Group ${runId
 const artifactRoot = process.env.ARTIFACT_DIR || path.join(process.cwd(), 'tests', 'ui-artifacts');
 const startAt = (process.env.PLAYWRIGHT_START || '').trim();
 
+const accessibility = { id: 'accessibility', title: 'axe', script: 'tests/playwright/accessibility.js' };
 const scenarios = [
   { id: '10', title: 'navigation', script: 'tests/playwright/10_navigation.js' },
   { id: '11', title: 'report_create', script: 'tests/playwright/11_report.js' },
@@ -51,6 +52,7 @@ const scenarios = [
   { id: '56', title: 'demo_sales_ranking', script: 'tests/playwright/56_demo_sales_ranking.js' },
   { id: '91', title: 'report_delete', script: 'tests/playwright/91_report_delete.js' },
   { id: '92', title: 'group_delete', script: 'tests/playwright/92_group_delete.js' },
+  accessibility,
 ];
 
 function resolveScenariosToRun() {
@@ -141,6 +143,8 @@ function runScenario(scenario) {
   console.error(`Group: ${groupName}`);
 
   for (const scenario of scenariosToRun) {
+    // Axe uses independent pages and can still run after a shared-report failure.
+    if (overallStatus === 'FAIL' && scenario !== accessibility) continue;
     const result = await runScenario(scenario);
     results.push({
       id: scenario.id,
@@ -154,8 +158,7 @@ function runScenario(scenario) {
 
     if (result.json.status === 'FAIL' || (result.code !== 0 && result.json.status !== 'WARN')) {
       overallStatus = 'FAIL';
-      // Later scenarios share this report and must not inherit failed changes.
-      break;
+      continue;
     }
     if (result.json.status === 'WARN' && overallStatus === 'PASS') {
       overallStatus = 'WARN';
