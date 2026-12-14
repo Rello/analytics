@@ -1814,6 +1814,7 @@ OCA.Analytics.Visualization = {
                 labels = data.labels.map((label, index) => ({
                     text: label,
                     fillStyle: colors[index],
+                    fontColor: chart.options.plugins.legend.labels.color,
                     strokeStyle: colors[index],
                     hidden: !chart.getDataVisibility(index),
                     datasetIndex: 0,
@@ -1828,6 +1829,7 @@ OCA.Analytics.Visualization = {
                 labels.push({
                     text: t('analytics', 'Show all'),
                     fillStyle: 'transparent',
+                    fontColor: chart.options.plugins.legend.labels.color,
                     strokeStyle: 'transparent',
                     hidden: false,
                     datasetIndex: -1
@@ -2271,6 +2273,7 @@ OCA.Analytics.Visualization = {
             || [...measures.values()].some(indexes => !['bar', 'line'].includes(type(indexes[0])))) return null;
         const item = (indexes, text, color, pointStyle = 'circle') => ({
             text, fillStyle: color, strokeStyle: color, pointStyle,
+            fontColor: chart.options.plugins.legend.labels.color,
             lineWidth: 2, datasetIndex: indexes[0], analyticsDatasetIndexes: indexes,
             hidden: indexes.every(index => !chart.isDatasetVisible(index)),
         });

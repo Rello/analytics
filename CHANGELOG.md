@@ -5,6 +5,11 @@
 ### Changed
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
 
+### Fixed
+- Keep Quickstart labels readable in dark mode.
+- Align navigation icons with right-to-left labels and keep the mobile drawer fully visible.
+- Keep gauge, doughnut, and grouped chart legends readable in dark mode.
+
 ## 7.3.0 - 2026-11-25
 
 ### Added

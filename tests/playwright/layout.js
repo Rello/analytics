@@ -33,6 +33,14 @@ function inspectLayout() {
     if (r.width < 5 || r.height < 5 || r.bottom <= 0 || r.top >= innerHeight) continue;
     const style = getComputedStyle(el);
     if (style.pointerEvents === 'none' || el.closest('[inert], .hidden-visually')) continue;
+    if (el.classList.contains('analytics-navigation-icon')) {
+      const icon = getComputedStyle(el, '::before');
+      const offset = parseFloat(rtl ? icon.right : icon.left);
+      if (icon.content !== 'none' && (!Number.isFinite(offset) || offset < 0 ||
+          offset + parseFloat(icon.width) > parseFloat(style.paddingInlineStart))) {
+        warn(el, 'Navigation icon outside the leading label padding');
+      }
+    }
     if (r.left < -1 || r.right > innerWidth + 1) {
       if (!el.closest('.dataTables_scrollBody, .dt-scroll-body')) warn(el, 'Outside viewport');
       continue;

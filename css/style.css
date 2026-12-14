@@ -119,7 +119,8 @@ button, .button {
     display: block;
     justify-content: space-between;
     line-height: var(--default-clickable-area);
-    padding: 0 0 0 44px;
+    padding: 0;
+    padding-inline-start: 44px;
     overflow: hidden;
     box-sizing: border-box;
     white-space: nowrap;
@@ -134,7 +135,7 @@ button, .button {
     margin: 0;
     border: 0;
     background: transparent;
-    text-align: left;
+    text-align: start;
     font: inherit;
     line-height: var(--default-clickable-area);
 }
@@ -157,7 +158,7 @@ button, .button {
     content: '';
     position: absolute;
     top: 50%;
-    left: 14px;
+    inset-inline-start: 14px;
     width: 18px;
     height: 18px;
     background-color: currentColor;
@@ -178,7 +179,7 @@ button, .button {
     display: inline-block;
     width: 20px;
     height: 20px;
-    margin-right: 8px;
+    margin-inline-end: 8px;
     vertical-align: text-bottom;
     mask-image: var(--analytics-navigation-icon);
     mask-position: center;
@@ -234,7 +235,7 @@ button, .button {
 
 /* An expanded report folder uses a downward chevron in place of its folder icon. */
 #app-navigation .collapsible.open:not([data-section-id]) > .app-navigation-entry > a.icon-folder::before {
-    left: 19px;
+    inset-inline-start: 19px;
     width: 6px;
     height: 6px;
     background-color: transparent;
@@ -394,7 +395,7 @@ button, .button {
         display: block;
         position: absolute;
         top: -5px;
-        left: 20px;
+        inset-inline-start: 20px;
         width: 44px;
         height: 44px;
         background-size: 24px;
@@ -406,6 +407,10 @@ button, .button {
 
     #app-navigation.analytics-mobile-navigation-open + #app-content {
         transform: translateX(300px);
+    }
+
+    #app-navigation.analytics-mobile-navigation-open:dir(rtl) + #app-content {
+        transform: translateX(-300px);
     }
 }
 
@@ -1421,7 +1426,7 @@ button.analytics-options {
 }
 
 .infoBox {
-    background-color: #FFFFFF;
+    background-color: var(--color-main-background);
     padding: 5px;
     box-shadow: 2px 2px 5px var(--color-background-darker);
     width: 170px;
@@ -1434,6 +1439,7 @@ button.analytics-options {
 }
 
 .infoBox > img {
+    filter: var(--background-invert-if-dark);
     height: 80px;
     margin: 0 auto;
     display: block;
@@ -1446,7 +1452,7 @@ button.analytics-options {
     margin-top: 10px;
     text-align: center;
     font-weight: bold;
-    color: var(--color-text-maxcontrast);
+    color: var(--color-main-text);
     cursor: pointer;
 }
 
