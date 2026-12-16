@@ -434,7 +434,7 @@ OC.L10N.register(
     "Releases" : "Utgåvor",
     "Packages" : "Paket",
     "Issues" : "Problem",
-    "Pull Requests" : "Pull-begäranden",
+    "Pull Requests" : "Pullförfrågningar",
     "Limit" : "Begränsning",
     "Filter release assets via extension" : "Filtrera utgåvefiler efter filändelse",
     "Show assets" : "Visa utgåvefiler",
