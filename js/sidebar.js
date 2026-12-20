@@ -1294,8 +1294,11 @@ OCA.Analytics.Sidebar.Report = {
             method: 'DELETE',
             headers: OCA.Analytics.headers(),
         })
-            .then(response => response.json())
-            .then(data => {
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok || data === false) {
+                    throw new Error('Report deletion failed');
+                }
                 if (data !== 'true') {
                     OCA.Analytics.Notification.confirm(
                         t('analytics', 'Dataset'),
@@ -1315,15 +1318,20 @@ OCA.Analytics.Sidebar.Report = {
             });
     },
 
-    deleteDatasetAlso: function (data) {
-        let requestUrl = OC.generateUrl('apps/analytics/dataset/') + data;
+    deleteDatasetAlso: function (datasetId) {
+        const requestUrl = OC.generateUrl('apps/analytics/dataset/') + datasetId;
         fetch(requestUrl, {
             method: 'DELETE',
             headers: OCA.Analytics.headers(),
         })
-            .then(response => response.json())
-            .then(data => {
-                OCA.Analytics.Navigation.init();
+            .then(async response => {
+                if (!response.ok || await response.json() !== 'true') {
+                    throw new Error('Dataset deletion failed');
+                }
+                OCA.Analytics.Navigation.removeNavigationItem(datasetId, 'dataset');
+            })
+            .catch(() => {
+                OCA.Analytics.Notification.notification('error', t('analytics', 'Request could not be processed'));
             });
     },
 

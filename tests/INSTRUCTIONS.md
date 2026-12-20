@@ -62,6 +62,7 @@ Run `./tests/run-playwright.sh tests/playwright/datasource_cache.js` for datasou
 Supported identifiers:
 - `full`, `regression`
 - `10`, `smoke`, `navigation`
+- `tests/playwright/navigation_delete.js` (mocked report and linked dataset deletion, folder state, Favorites, and explicit Overview clicks)
 - `11`, `report`, `create`, `report-create`
 - `12`, `group-create`
 - `14`, `sidebar-data`, `data`

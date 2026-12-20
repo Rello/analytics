@@ -685,12 +685,13 @@ OCA.Analytics.Navigation = {
 
     handleOverviewButton: function (evt) {
         const navigate = () => {
+            // Only an explicit Overview click should collapse folders. Deletions reuse this view.
             if (evt) {
                 history.pushState(null, '', evt.target.href);
+                OCA.Analytics.Navigation.collapseAllGroups();
             }
             OCA.Analytics.Navigation.closeMobileNavigation();
             OCA.Analytics.Sidebar?.close?.();
-            OCA.Analytics.Navigation.collapseAllGroups();
             if (document.querySelector('#navigationDatasets .active')) {
                 document.querySelector('#navigationDatasets .active').classList.remove('active');
             }

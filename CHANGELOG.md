@@ -6,6 +6,7 @@
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
 
 ### Fixed
+- Keep navigation sections and folders open when deleting a report, even if you also delete its dataset.
 - Keep the beginning of long navigation names visible when their writing direction differs from the interface.
 - Keep Quickstart labels readable in dark mode.
 - Align navigation icons with right-to-left labels and keep the mobile drawer fully visible.
