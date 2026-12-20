@@ -504,7 +504,7 @@
         "tags": [
           "analytics"
         ],
-        "description": "Authenticated native configuration. Owner-only writes. Omitted fields retain saved values; supplied option objects replace them. See docs/ocs-reports-api-v1.md for clearing, secret preservation and sequential retry semantics.\n\nRead editable configuration immediately before updating. type and dataset are immutable. Supplied chartoptions, dataoptions, filteroptions and tableoptions replace complete values rather than merging nested keys; preserve unrelated settings and use null to clear. link replaces visible source settings while retaining omitted write-only settings; link:null clears all settings including credentials. Unsupported report-level chart values return HTTP 400 and must be corrected before retrying.",
+        "description": "Authenticated native configuration. Owner-only writes. Omitted fields retain saved values; supplied option objects replace them. See docs/ocs-reports-api-v1.md for clearing, secret preservation and sequential retry semantics.\n\nRead editable configuration immediately before updating. type and dataset are immutable. Supplied chartoptions, dataoptions, filteroptions and tableoptions replace complete values rather than merging nested keys; preserve unrelated settings and use null to clear. Omit link to keep the saved connection. A supplied link replaces all datasource settings including credentials. Send null to clear it.",
         "security": [
           {
             "basic_auth": []
@@ -723,7 +723,7 @@
       "get": {
         "operationId": "listDatasets",
         "summary": "List owned datasets",
-        "description": "List owned datasets with their ID, name, column labels, parent and type. Shared reports do not grant dataset write access. The legacy V3 dataset response is unchanged. Returns parent and type. Groups are omitted by default; includeGroups=true includes all accessible nested groups. No inaccessible ancestors are fetched.\n\nUse this endpoint to discover datasets under a dataset navigation group, rather than inferring one dataset per report. With includeGroups enabled, type 0 identifies a group, not a data-bearing dataset. Recursively traverse parent IDs with a visited-ID set; parent 0/null denotes the root. Resolve duplicate names by ancestry and include nested descendants. Never use a group ID as a dataset ID. Dataset groups are separate from report groups. Read dataset details before choosing legacy-row or flexible-record operations or shared filter mappings.",
+        "description": "List owned datasets with their ID, name, column labels, parent and type. Shared reports do not grant dataset write access. The legacy V3 dataset response is unchanged. Returns parent and type. Groups are included by default. Use includeGroups=0 to request datasets only. No inaccessible ancestors are fetched.\n\nUse this endpoint to discover datasets under a dataset navigation group, rather than inferring one dataset per report. With includeGroups enabled, type 0 identifies a group, not a data-bearing dataset. Recursively traverse parent IDs with a visited-ID set; parent 0/null denotes the root. Resolve duplicate names by ancestry and include nested descendants. Never use a group ID as a dataset ID. Dataset groups are separate from report groups. Read dataset details before choosing legacy-row or flexible-record operations or shared filter mappings.",
         "tags": [
           "analytics"
         ],
@@ -749,7 +749,7 @@
             "in": "query",
             "schema": {
               "type": "boolean",
-              "default": false
+              "default": true
             },
             "description": "Include accessible navigation groups (type 0), at every nesting level. Follow parent IDs within this resource namespace; groups are not data-bearing items."
           }
@@ -1309,7 +1309,7 @@
         "tags": [
           "analytics"
         ],
-        "description": "Owner-only editable configuration without text-variable expansion; source credentials/unknown settings and remote URLs are write-only. Existing shared metadata reads are unchanged.\n\nRead this owner-only configuration before updating. Native options are objects/arrays. Write-only source settings are omitted; omission from a read response does not mean that a setting is absent. Preserve unrelated options when replacing an option object.",
+        "description": "Owner-only editable configuration without text-variable expansion; includes complete datasource settings for the owner. Existing shared metadata reads are unchanged.\n\nRead this owner-only configuration before updating. Native options are objects/arrays. The link object includes saved credentials. Preserve unrelated options when replacing an option object.",
         "security": [
           {
             "basic_auth": []
@@ -1616,7 +1616,7 @@
         "tags": [
           "analytics"
         ],
-        "description": "Authenticated native configuration. Owner-only writes. Omitted fields retain saved values; supplied option objects replace them. See docs/ocs-reports-api-v1.md for clearing, secret preservation and sequential retry semantics.\n\nRead current settings first. dataset and datasource cannot change. option replaces visible settings while preserving omitted write-only values; null clears all settings. storageMapping replaces the whole mapping; null or {} clears it. A null or empty schedule disables scheduling. Saving does not execute the load.",
+        "description": "Authenticated native configuration. Owner-only writes. Omitted fields retain saved values; supplied option objects replace them. See docs/ocs-reports-api-v1.md for clearing, secret preservation and sequential retry semantics.\n\nRead current settings first. dataset and datasource cannot change. Omit option to keep the saved connection. A supplied option replaces all datasource settings including credentials. Send null to clear it. storageMapping replaces the whole mapping; null or {} clears it. A null or empty schedule disables scheduling. Saving does not execute the load.",
         "security": [
           {
             "basic_auth": []
@@ -1693,7 +1693,7 @@
         "tags": [
           "analytics"
         ],
-        "description": "Authenticated native configuration. Owner-only writes. Omitted fields retain saved values; supplied option objects replace them. See docs/ocs-reports-api-v1.md for clearing, secret preservation and sequential retry semantics.\n\nRead current settings before updating. Write-only provider settings are omitted from responses; omission does not mean they are absent.",
+        "description": "Authenticated native configuration. Owner-only writes. Omitted fields retain saved values; supplied option objects replace them. See docs/ocs-reports-api-v1.md for clearing, secret preservation and sequential retry semantics.\n\nRead current settings before updating. The owner receives complete provider settings including saved credentials.",
         "security": [
           {
             "basic_auth": []
@@ -2973,18 +2973,7 @@
           },
           "chart": {
             "type": "string",
-            "enum": [
-              "",
-              "column",
-              "columnSt",
-              "columnSt100",
-              "line",
-              "datetime",
-              "area",
-              "doughnut",
-              "funnel"
-            ],
-            "description": "Analytics chart type; empty defaults to column. For a solid pie use doughnut with chartoptions.cutout=0. Unsupported values are rejected with HTTP 400. These are report-level Analytics names: use column for bars, doughnut for pie-style distributions, and visualization:\"table\" for tables. The restriction does not apply to per-series Chart.js types in dataoptions."
+            "description": "Native Analytics chart name. An empty string defaults to column. For a solid pie use doughnut with chartoptions.cutout=0."
           },
           "refresh": {
             "type": "integer",
@@ -3084,7 +3073,7 @@
                 }
               ]
             },
-            "description": "Flat native provider settings. Reads omit write-only credentials, credential-bearing URLs and unknown settings. Replacement preserves omitted write-only fields; null clears the entire source including credentials; a null property clears that key. See docs/ocs-reports-api-v1.md."
+            "description": "Complete datasource settings. Omit to keep the saved connection, supply an object to replace all settings including credentials, or send null or {} to clear it."
           }
         },
         "additionalProperties": false,
@@ -3120,18 +3109,7 @@
           },
           "chart": {
             "type": "string",
-            "enum": [
-              "",
-              "column",
-              "columnSt",
-              "columnSt100",
-              "line",
-              "datetime",
-              "area",
-              "doughnut",
-              "funnel"
-            ],
-            "description": "Analytics chart type; empty defaults to column. For a solid pie use doughnut with chartoptions.cutout=0. Unsupported values are rejected with HTTP 400. These are report-level Analytics names: use column for bars, doughnut for pie-style distributions, and visualization:\"table\" for tables. The restriction does not apply to per-series Chart.js types in dataoptions."
+            "description": "Native Analytics chart name. An empty string defaults to column. For a solid pie use doughnut with chartoptions.cutout=0."
           },
           "refresh": {
             "type": "integer",
@@ -3229,7 +3207,7 @@
           },
           "link": {
             "type": "object",
-            "nullable": true,
+            "nullable": false,
             "additionalProperties": {
               "oneOf": [
                 {
@@ -3244,7 +3222,7 @@
                 }
               ]
             },
-            "description": "Flat native provider settings. Reads omit write-only credentials, credential-bearing URLs and unknown settings. Replacement preserves omitted write-only fields; null clears the entire source including credentials; a null property clears that key. See docs/ocs-reports-api-v1.md."
+            "description": "Complete saved datasource settings including credentials, available only to the owner."
           }
         },
         "additionalProperties": false,
@@ -3435,7 +3413,7 @@
                 }
               ]
             },
-            "description": "Flat native provider settings. Reads omit write-only credentials, credential-bearing URLs and unknown settings. Replacement preserves omitted write-only fields; null clears the entire source including credentials; a null property clears that key. See docs/ocs-reports-api-v1.md."
+            "description": "Complete datasource settings. Omit to keep the saved connection, supply an object to replace all settings including credentials, or send null or {} to clear it."
           },
           "schedule": {
             "type": "string",
@@ -3474,25 +3452,6 @@
             "type": "integer",
             "minimum": 1
           },
-          "option": {
-            "type": "object",
-            "nullable": true,
-            "additionalProperties": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "nullable": true
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                }
-              ]
-            },
-            "description": "Flat native provider settings. Reads omit write-only credentials, credential-bearing URLs and unknown settings. Replacement preserves omitted write-only fields; null clears the entire source including credentials; a null property clears that key. See docs/ocs-reports-api-v1.md."
-          },
           "schedule": {
             "type": "string",
             "nullable": true,
@@ -3515,6 +3474,25 @@
           "id": {
             "type": "integer",
             "minimum": 1
+          },
+          "option": {
+            "type": "object",
+            "nullable": false,
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "nullable": true
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "Complete saved datasource settings including credentials, available only to the owner."
           }
         },
         "additionalProperties": false,

@@ -127,20 +127,15 @@ report option, `{}` saves an empty option object (`[]` is also accepted; for
 `dataoptions`, an empty array stays an array). Other JSON-compatible Chart.js settings
 remain intact. Unsupported fields are rejected rather than silently ignored.
 
-Source settings use `link` on reports and `option` on dataloads, both flat
-objects of scalar provider settings (strings are the native persisted form). Native
-UI source values are HTML-escaped internally and decoded at this API boundary.
-Read responses expose only known non-credential fields; authentication, tokens,
-custom headers, request bodies, unknown provider fields and credential-bearing
-URLs (userinfo, query or fragment) are write-only. Ordinary remote URLs remain visible. Consequently a response can omit a URL
-or path that the client supplied. Omitted write-only settings survive replacement
-of a source object. Supplied keys override those preserved settings; a key value
-of `null` clears that key to an empty string. `link:null` / `option:null`
-clears the entire source object, including credentials. `{}` clears only visible
-settings and preserves write-only settings. Report `type` and `dataset` remain
-unchanged on updates, matching the existing report update service.
-Never echo source credentials into report titles, subtitles, labels or native
-visualization options: those fields are ordinary visible content.
+Owners can read and edit the complete datasource configuration, including saved
+credentials, through report `link` and dataload `option`. Both are flat objects
+of scalar values. Use `GET /datasources` to discover the provider's fields.
+Shared report access does not grant access to either configuration.
+
+- Omit the object to keep the connection when editing a name, chart or schedule.
+- Supply the complete object to replace the connection, including any credentials
+  you want to use. The API discards all previous settings for that connection.
+- Send `null` or `{}` to clear the connection.
 
 Panorama `pages` and `filters` are complete replacement arrays; `[]` clears them.
 `filters:null` also clears filters; `pages:null` is invalid. Omitted filters are
@@ -149,6 +144,16 @@ passed as null to the existing service so it preserves them. Supplied filters us
 `null` or `{}` clears it. Its `dataset` and `datasource` are immutable; configuration
 updates do not move a load between providers/datasets. Report `type` and `dataset`
 are also immutable after creation; live report creation requires `dataset:0`.
+
+For registered providers with a column picker, supply comma-separated one-based
+positions in the full Analytics header. Source field IDs are separate identifiers.
+Creating a report with a single dimension adds the last column as the measure.
+Updates preserve the supplied selection. Out-of-range positions return HTTP 400
+with the maximum valid position in `ocs.data.error.details.columnCount`.
+
+The new configuration endpoints use Nextcloud's standard request protection for
+POST, PUT and DELETE. OCS clients should send `OCS-APIRequest: true`. Browser
+sessions can also send a valid Nextcloud request token.
 
 Missing, inaccessible and folder IDs yield HTTP 404; invalid configuration yields
 400 with `ocs.data.error.code="INVALID_CONFIGURATION"` and `message`. Flexible
@@ -172,12 +177,11 @@ Only flexible schema/record operations retain their existing version checks.
 
 Reports accept string `name`, nullable `subheader`, `parent` (owned report folder ID, default 0), `type` (default 2),
 `dataset`, `link`, `visualization` (`chart`, `table`, `ct`; default `ct`),
-`chart` (default `column`; supported values are empty, `column`,
-`columnSt`, `columnSt100`, `line`, `datetime`, `area`, `doughnut`, `funnel`), `refresh` (nonnegative seconds, default 0),
+`chart` (native Analytics chart name, default `column`), `refresh` (nonnegative seconds, default 0),
 `dimension1`, `dimension2`, `value` (column labels), and the four native option
 fields above. Stored report creation with `dataset:0` uses the existing service's
 implicit dataset creation. A nonzero dataset must be owned. The existing mapper
-retains responsibility for database name truncation. Unsupported chart values are rejected with HTTP 400 before any write.
+retains responsibility for database name truncation.
 Use `column` instead of `bar`; for a solid pie use `chart:"doughnut"` with
 `chartoptions:{"cutout":0}` instead of `chart:"pie"`. Provider IDs/options come from
 `/datasources`, including providers registered by installed apps and excluding
@@ -267,8 +271,8 @@ and permission checks are in `tests/integration/ocs-configuration-permissions.ph
 
 ### Navigation groups
 
-GET `/reports?includeGroups=true` and `/datasets?includeGroups=true` include
-permission-filtered groups at every depth. Without the option groups are omitted.
+GET `/reports` omits groups by default. Use `/reports?includeGroups=true` to include them.
+GET `/datasets` includes groups by default. Use `/datasets?includeGroups=0` to exclude them.
 `type:0` identifies a group; `parent` is its direct parent ID (0/null is root).
 Follow parent IDs recursively to find descendants, with a visited-ID set. Never
 send group IDs to data/configuration endpoints. Dataset and report group IDs belong

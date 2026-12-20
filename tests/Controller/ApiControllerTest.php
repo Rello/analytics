@@ -94,7 +94,7 @@ class ApiControllerTest extends TestCase {
 		$this->assertSame($expected, $controller->datasets()->getData());
 	}
 
-	public function testListsExposeNestedGroupsOnlyWhenRequested(): void {
+	public function testListsPreserveExistingGroupDefaults(): void {
 		$nodes = [
 			['id' => 10, 'name' => 'Demo Report', 'type' => 0, 'parent' => 0],
 			['id' => 11, 'name' => 'Nested', 'type' => 0, 'parent' => 10],
@@ -109,7 +109,8 @@ class ApiControllerTest extends TestCase {
 		$this->assertSame($nodes, $c->index(true)->getData());
 		$this->assertSame($nodes, $c->datasets(true)->getData());
 		$this->assertSame([$nodes[2]], $c->index()->getData());
-		$this->assertSame([$nodes[2]], $c->datasets()->getData());
+		$this->assertSame($nodes, $c->datasets()->getData());
+		$this->assertSame([$nodes[2]], $c->datasets(false)->getData());
 	}
 
 	/** @dataProvider writeOperations */

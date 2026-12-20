@@ -114,7 +114,7 @@ class ApiController extends OCSController {
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/datasets')]
-	public function datasets(bool $includeGroups = false): DataResponse {
+	public function datasets(bool $includeGroups = true): DataResponse {
 		return new DataResponse(array_map(
 			static fn (array $dataset): array => array_intersect_key($dataset, array_flip([
 				'id', 'name', 'dimension1', 'dimension2', 'value', 'parent', 'type',

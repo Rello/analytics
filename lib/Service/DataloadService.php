@@ -84,7 +84,7 @@ class DataloadService
         return $this->DataloadMapper->create((int)$datasetId, $datasourceId);
     }
 
-    /** Owned raw configuration for the generic API; never return it without redaction. */
+    /** Return the current user’s stored dataload configuration. */
     public function readOwnConfiguration(int $dataloadId): array {
         return $this->DataloadMapper->readOwnById($dataloadId) ?: [];
     }

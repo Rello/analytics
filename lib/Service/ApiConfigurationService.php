@@ -12,10 +12,8 @@ use OCP\IDBConnection;
 
 /** Native configuration boundary for authenticated OCS clients. */
 class ApiConfigurationService {
-	private const CHART_TYPES = ['', 'column', 'columnSt', 'columnSt100', 'line', 'datetime', 'area', 'doughnut', 'funnel'];
+	private const REPORT_DETAILS = ['subheader', 'parent', 'link', 'dimension1', 'dimension2', 'value'];
 	private const OPTIONS = ['chartoptions', 'dataoptions', 'filteroptions', 'tableoptions'];
-	// Only these known non-credential fields are returned. Unknown provider settings are write-only.
-	private const SAFE_SOURCE = ['link', 'url', 'path', 'delimiter', 'offset', 'columns', 'timestamp', 'hasHeader', 'range', 'method', 'content-type', 'user', 'repository', 'data', 'limit', 'filter', 'showAssets', 'sheet'];
 
 	public function __construct(
 		private ReportService $reports,
@@ -34,44 +32,51 @@ class ApiConfigurationService {
 		$r = $this->ownReport($id);
 		$result = $this->only($r, ['id', 'name', 'subheader', 'parent', 'type', 'dataset', 'visualization', 'chart', 'refresh', 'dimension1', 'dimension2', 'value', 'version']);
 		foreach (self::OPTIONS as $field) $result[$field] = (is_string($r[$field] ?? null) ? json_decode($r[$field]) : ($r[$field] ?? null));
-		$result['link'] = $this->safeSource($this->sourceDecode($r['link'] ?? '{}'));
+		$result['link'] = (object)$this->sourceDecode($r['link'] ?? '{}');
 		$result['url'] = '/apps/analytics/r/' . $id;
 		return $result;
 	}
 
 	public function saveReport(array $input, ?int $id = null): array {
-		$this->fields($input, array_merge(['name', 'subheader', 'parent', 'type', 'dataset', 'link', 'visualization', 'chart', 'refresh', 'dimension1', 'dimension2', 'value'], self::OPTIONS));
+		$this->fields($input, array_merge(self::REPORT_DETAILS, self::OPTIONS, ['name', 'type', 'dataset', 'visualization', 'chart', 'refresh']));
 		if ($id === null) $this->check(array_key_exists('name', $input), 'name is required');
 		$old = $id === null ? [] : $this->ownReport($id);
 		$r = array_replace(['name' => '', 'subheader' => '', 'parent' => 0, 'type' => 2, 'dataset' => 0, 'visualization' => 'ct', 'chart' => 'column', 'refresh' => 0, 'dimension1' => 'Object', 'dimension2' => 'Date', 'value' => 'Value'], $old, $input);
-		$this->textFields($r, ['name', 'subheader', 'dimension1', 'dimension2', 'value']);
-		$this->name($r['name']);
-		foreach (['parent', 'type', 'dataset', 'refresh'] as $key) $this->integer($r[$key], $key);
-		$this->check(is_string($r['visualization']), 'Invalid visualization');
-		$this->check(in_array($r['chart'], self::CHART_TYPES, true), 'Invalid chart: use column, columnSt, columnSt100, line, datetime, area, doughnut, funnel, or an empty string (default column). For pie charts use doughnut with chartoptions.cutout = 0.');
+		$this->textFields($r, ['name', 'subheader', 'dimension1', 'dimension2', 'value', 'visualization', 'chart']);
+		if (array_key_exists('refresh', $input)) $this->integer($input['refresh'], 'refresh');
+		foreach (['parent', 'type', 'dataset'] as $key) $this->integer($r[$key], $key);
+		$this->check($r['type'] !== DatasourceController::DATASET_TYPE_GROUP, 'Expected a report');
 		if ($id !== null) {
 			$this->check((int)$old['type'] === $r['type'] && (int)$old['dataset'] === $r['dataset'], 'Existing reports cannot change type or dataset');
-		} elseif ($r['type'] !== 2) {
-			$this->provider($r['type']);
 		}
 		$options = [];
 		foreach (self::OPTIONS as $field) {
 			$options[$field] = array_key_exists($field, $input) ? $this->option($input[$field], $field) : ($old[$field] ?? null);
 		}
 		$source = $this->sourceWrite($input, 'link', $old['link'] ?? '{}');
-		return $this->transaction(function () use ($id, $r, $options, $source) {
-			if ($id === null) {
-				$id = $this->reports->create($r['name'], $r['subheader'], $r['parent'], $r['type'], $r['dataset'], '{}', $r['visualization'], $r['chart'], $r['dimension1'], $r['dimension2'], $r['value']);
+		return $this->transaction(function () use ($id, $r, $options, $source, $input) {
+			$creating = $id === null;
+			$fields = array_keys($input);
+			$saveDetails = !$creating && array_intersect(self::REPORT_DETAILS, $fields);
+			if ($creating) {
+				$id = $this->reports->create($r['name'], $r['subheader'], $r['parent'], $r['type'], $r['dataset'], $source, $r['visualization'], $r['chart'], $r['dimension1'], $r['dimension2'], $r['value']);
 				$this->check($id > 0, 'Invalid report parent or dataset');
-				// Create the blank resource first, then apply native source settings using
-				// the existing update operation. This keeps the original create service's
-				// source-option loop from overwriting the value-column label.
-				if ($source !== '{}') $this->check($this->reports->update($id, $r['name'], $r['subheader'], $r['parent'], $source, $r['visualization'], $r['chart'], $options['chartoptions'], $options['dataoptions'], $r['dimension1'], $r['dimension2'], $r['value']), 'Report source configuration rejected');
-			} else {
+			} elseif ($saveDetails) {
 				$this->check($this->reports->update($id, $r['name'], $r['subheader'], $r['parent'], $source, $r['visualization'], $r['chart'], $options['chartoptions'], $options['dataoptions'], $r['dimension1'], $r['dimension2'], $r['value']), 'Report update rejected');
+			} elseif (isset($input['name'])) {
+				$this->check($this->reports->rename($id, $r['name']), 'Report rename rejected');
 			}
-			$this->check($this->reports->updateOptions($id, $options['chartoptions'], $options['dataoptions'], $options['filteroptions'], $options['tableoptions']), 'Report options rejected');
-			$this->check($this->reports->updateRefresh($id, $r['refresh']), 'Report refresh rejected');
+
+			// The details update already writes chart and data options. Creation writes neither.
+			$optionFields = $saveDetails ? ['filteroptions', 'tableoptions'] : self::OPTIONS;
+			$chart = $creating || $saveDetails ? null : ($input['chart'] ?? null);
+			$visualization = $creating || $saveDetails ? null : ($input['visualization'] ?? null);
+			if ($chart !== null || $visualization !== null || array_intersect($optionFields, $fields)) {
+				$this->check($this->reports->updateOptions($id, $options['chartoptions'], $options['dataoptions'], $options['filteroptions'], $options['tableoptions'], $chart, $visualization), 'Report options rejected');
+			}
+			if (array_key_exists('refresh', $input)) {
+				$this->check($this->reports->updateRefresh($id, $r['refresh']), 'Report refresh rejected');
+			}
 			return $this->report($id);
 		});
 	}
@@ -130,8 +135,8 @@ class ApiConfigurationService {
 		$this->name($d['name']);
 		$this->integer($d['dataset'], 'dataset', 1);
 		$this->integer($d['datasource'], 'datasource', 1);
-		$this->dataset($d['dataset']);
-		$this->provider($d['datasource']);
+		$this->check($d['datasource'] !== DatasourceController::DATASET_TYPE_INTERNAL_DB, 'Expected a datasource');
+		if ($id === null) $this->dataset($d['dataset']);
 		$this->check($id === null || ((int)$old['dataset'] === $d['dataset'] && (int)$old['datasource'] === $d['datasource']), 'Dataload dataset and provider are immutable');
 		$this->check($d['schedule'] === null || is_string($d['schedule']), 'Invalid schedule');
 		$option = $this->sourceWrite($input, 'option', $old['option'] ?? '{}');
@@ -163,8 +168,8 @@ class ApiConfigurationService {
 	public function savePanorama(array $input, ?int $id = null): array {
 		$this->fields($input, ['name', 'parent', 'pages', 'filters']);
 		if ($id === null) $this->check(array_key_exists('name', $input), 'name is required');
-		if ($id !== null && !$this->panoramas->isOwn($id)) $this->missing();
 		$old = $id === null ? [] : $this->panorama($id);
+		if ($id !== null && $old['permissions'] !== \OCP\Constants::PERMISSION_UPDATE) $this->missing();
 		$p = array_replace(['name' => '', 'parent' => 0, 'pages' => [], 'filters' => []], $old, $input);
 		$this->name($p['name']);
 		$this->integer($p['parent'], 'parent');
@@ -193,22 +198,9 @@ class ApiConfigurationService {
 	private function loadMetadata(array $d): array {
 		$r = $this->only($d, ['id', 'name', 'dataset', 'datasource', 'schedule']);
 		foreach (['id', 'dataset', 'datasource'] as $field) $r[$field] = (int)$r[$field];
-		$r['option'] = $this->safeSource($this->sourceDecode($d['option'] ?? '{}'));
+		$r['option'] = (object)$this->sourceDecode($d['option'] ?? '{}');
 		$r['storageMapping'] = $this->decode($d['storage_mapping'] ?? null);
 		return $r;
-	}
-
-	private function provider(int $id): void {
-		$this->check(isset($this->providers()['datasources'][$id]), 'Datasource provider unavailable');
-	}
-
-	private function safeSource(array $source): object {
-		return (object)array_filter($this->only($source, self::SAFE_SOURCE), static function ($value) {
-			if (!is_scalar($value)) return false;
-			if (!str_contains((string)$value, '://')) return true;
-			$url = parse_url((string)$value);
-			return is_array($url) && !isset($url['user']) && !isset($url['pass']) && !isset($url['query']) && !isset($url['fragment']);
-		});
 	}
 
 	private function sourceDecode(mixed $saved): array {
@@ -218,14 +210,12 @@ class ApiConfigurationService {
 	}
 
 	private function sourceWrite(array $input, string $field, mixed $saved): string {
-		$old = $this->sourceDecode($saved);
-		if (!array_key_exists($field, $input)) return json_encode((object)$old, JSON_THROW_ON_ERROR);
-		$value = $input[$field];
-		$this->option($value, $field);
-		$this->check($value === null || (is_array($value) && (!array_is_list($value) || $value === [])), $field . ' must be an object');
-		// Source options replace visible settings; omitted write-only settings survive read/edit cycles.
-		$hidden = array_diff_key($old, (array)$this->safeSource($old));
-		$value = $value === null ? [] : array_replace($hidden, $value);
+		// Omitting the connection preserves it. A supplied object replaces it in full.
+		if (!array_key_exists($field, $input)) {
+			return json_encode((object)$this->sourceDecode($saved), JSON_THROW_ON_ERROR);
+		}
+		$value = $input[$field] ?? [];
+		$this->check(is_array($value) && (!array_is_list($value) || $value === []), $field . ' must be an object');
 		foreach ($value as $v) $this->check(is_scalar($v) || $v === null, 'Source settings must be scalar');
 		$value = array_map(static fn($v) => $v === null ? '' : (is_bool($v) ? ($v ? 'true' : 'false') : (string)$v), $value);
 		return json_encode((object)$value, JSON_THROW_ON_ERROR);

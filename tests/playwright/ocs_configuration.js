@@ -44,6 +44,16 @@ const config = buildScenarioConfig('ocs-configuration');
         assert.ok(providers.datasources['1']);
         const d = await create('datasets', {name: 'OCS configuration ' + Date.now(), dimension1: 'Region', dimension2: 'Month', value: 'Revenue', subheader: 'Created by OCS'});
         assert.equal(d.subheader, 'Created by OCS');
+        const unprotectedStatus = await page.evaluate(async id => {
+            const response = await fetch(OC.generateUrl('/ocs/v2.php/apps/analytics/api/v1/datasets/' + id), {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+                body: JSON.stringify({name: 'Missing request protection'}),
+            });
+            return response.status;
+        }, d.id);
+        assert.equal(unprotectedStatus, 412, 'Authenticated writes require a CSRF token or OCS header');
+        assert.equal((await ok('datasets/' + d.id)).name, d.name);
         await ok('datasets/' + d.id, 'PUT', {name: 'OCS data renamed'});
         const added = await ok('datasets/' + d.id + '/data/add', 'POST', {data: [
             {dimension1: 'North', dimension2: '2026-11', value: '42'},
@@ -65,18 +75,29 @@ const config = buildScenarioConfig('ocs-configuration');
         assert.deepEqual((await ok('reports/' + r1.id + '/configuration')).chartoptions, options);
         const live = await create('reports', {name: 'OCS live settings', type: 6, dataset: 0,
             link: {url: 'https://example.test/?token=PRIVATE', path: 'sales', auth: 'PRIVATE', customHeaders: 'PRIVATE'}});
-        assert.ok(!JSON.stringify(live).includes('PRIVATE'));
+        assert.equal(live.link.auth, 'PRIVATE');
         assert.equal(live.value, 'Value');
-        await ok('reports/' + live.id, 'PUT', {link: {path: 'orders'}});
+        const renamed = await ok('reports/' + live.id, 'PUT', {name: 'Renamed live report'});
+        assert.equal(Number(renamed.version), Number(live.version) + 1);
+        const area = await ok('reports/' + live.id, 'PUT', {chart: 'areaSt100'});
+        assert.equal(area.chart, 'areaSt100');
+        assert.equal(Number(area.version), Number(renamed.version) + 1);
         const rawLive = await regular('report/' + live.id);
-        assert.equal(JSON.parse(rawLive.link).auth, 'PRIVATE');
-        assert.equal(JSON.parse(rawLive.link).url, 'https://example.test/?token=PRIVATE');
+        assert.deepEqual(live.link, JSON.parse(rawLive.link));
+        assert.deepEqual((await ok('reports/' + live.id + '/configuration')).link, live.link);
+        const newUrl = 'https://example.test/s/sample-capability';
+        const repointed = await ok('reports/' + live.id, 'PUT', {link: {url: newUrl}});
+        assert.deepEqual(repointed.link, {url: newUrl});
+        assert.deepEqual((await ok('reports/' + live.id + '/configuration')).link, repointed.link);
+        assert.deepEqual(JSON.parse((await regular('report/' + live.id)).link), {url: newUrl});
         await ok('reports/' + live.id, 'PUT', {link: null});
-        assert.deepEqual((await ok('reports/' + live.id + '/configuration')).link, {});
+        const clearedSource = JSON.parse((await regular('report/' + live.id)).link);
+        assert.deepEqual(Object.keys(clearedSource), []);
         const load = await create('dataloads', {name: 'OCS stored load', dataset: Number(d.id), datasource: 1, option: {link: '/test.csv', hasHeader: 'true'}});
         assert.equal((await ok('datasets/' + d.id + '/dataloads')).length, 1);
         await ok('dataloads/' + load.id, 'PUT', {name: 'OCS load renamed', schedule: 'e'});
-        assert.equal((await ok('dataloads/' + load.id)).option.link, '/test.csv');
+        const savedLoads = await regular('dataload?datasetId=' + d.id);
+        assert.deepEqual((await ok('dataloads/' + load.id)).option, JSON.parse(savedLoads.dataloads[0].option));
         const flexible = await create('datasets', {name: 'OCS flexible', storageMode: 'flexible_shared', columns: [
             {name: 'Region', type: 'text', role: 'dimension'}, {name: 'Revenue', type: 'decimal', role: 'measure'},
         ]});

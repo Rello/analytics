@@ -8,6 +8,7 @@ namespace OCA\Analytics\Controller;
 
 use OCA\Analytics\Service\ApiConfigurationService;
 use OCA\Analytics\Exception\FlexibleStorageException;
+use OCA\Analytics\Exception\ColumnPositionException;
 use OCP\AppFramework\OCSController;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -36,14 +37,12 @@ class ApiConfigurationController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/reports')]
 	public function createReport(): DataResponse {
 		return $this->respond(fn() => $this->configuration->saveReport($this->body()), 201);
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/reports/{reportId}')]
 	public function updateReport(int $reportId): DataResponse {
 		return $this->respond(fn() => $this->configuration->saveReport($this->body(['reportId']), $reportId), 200);
@@ -57,14 +56,12 @@ class ApiConfigurationController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/datasets')]
 	public function createDataset(): DataResponse {
 		return $this->respond(fn() => $this->configuration->saveDataset($this->body()), 201);
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/datasets/{datasetId}')]
 	public function updateDataset(int $datasetId): DataResponse {
 		return $this->respond(fn() => $this->configuration->saveDataset($this->body(['datasetId']), $datasetId), 200);
@@ -85,14 +82,12 @@ class ApiConfigurationController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/dataloads')]
 	public function createLoad(): DataResponse {
 		return $this->respond(fn() => $this->configuration->saveLoad($this->body()), 201);
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/dataloads/{dataloadId}')]
 	public function updateLoad(int $dataloadId): DataResponse {
 		return $this->respond(fn() => $this->configuration->saveLoad($this->body(['dataloadId']), $dataloadId), 200);
@@ -113,42 +108,36 @@ class ApiConfigurationController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/panoramas')]
 	public function createPanorama(): DataResponse {
 		return $this->respond(fn() => $this->configuration->savePanorama($this->body()), 201);
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/panoramas/{panoramaId}')]
 	public function updatePanorama(int $panoramaId): DataResponse {
 		return $this->respond(fn() => $this->configuration->savePanorama($this->body(['panoramaId']), $panoramaId), 200);
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/datasets/{datasetId}/records')]
 	public function upsertRecords(int $datasetId, int $schemaVersion, array $records): DataResponse {
 		return $this->datasetController->upsertRecords($datasetId, $schemaVersion, $records);
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/datasets/{datasetId}/records/{recordId}')]
 	public function updateRecord(int $datasetId, int $recordId, int $schemaVersion, array $values): DataResponse {
 		return $this->datasetController->updateRecord($datasetId, $recordId, $schemaVersion, $values);
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/v1/datasets/{datasetId}/records/{recordId}')]
 	public function deleteRecord(int $datasetId, int $recordId): DataResponse {
 		return $this->datasetController->deleteRecord($datasetId, $recordId);
 	}
 
 	#[NoAdminRequired]
-	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/datasets/{datasetId}/query')]
 	public function query(int $datasetId): DataResponse {
 		return $this->datasetController->query($datasetId);
@@ -167,7 +156,11 @@ class ApiConfigurationController extends OCSController {
 		} catch (FlexibleStorageException $e) {
 			return new DataResponse($e->toResponse(), $e->getHttpStatus());
 		} catch (\InvalidArgumentException|\JsonException $e) {
-			return new DataResponse(['error' => ['code' => 'INVALID_CONFIGURATION', 'message' => $e->getMessage()]], 400);
+			$error = ['code' => 'INVALID_CONFIGURATION', 'message' => $e->getMessage()];
+			if ($e instanceof ColumnPositionException) {
+				$error['details'] = ['columnCount' => $e->columnCount];
+			}
+			return new DataResponse(['error' => $error], 400);
 		}
 	}
 }
