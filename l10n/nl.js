@@ -376,7 +376,7 @@ OC.L10N.register(
     "This table cannot be previewed. Check the layout and column settings." : "Van deze tabel kan geen voorbeeld worden getoond. Controleer de indeling en de kolominstellingen.",
     "Fractional values are displayed as percentages: 0.25 becomes 25%. Calculated percentages keep their existing scale." : "Decimale waarden worden als percentage getoond: 0,25 wordt 25%. Berekende percentages behouden hun bestaande schaal.",
     "New in" : "Nieuw in",
-    "View changelog" : "Wijzigingslogboek bekijken",
+    "View changelog" : "Wijzigingsoverzicht bekijken",
     "Close" : "Sluiten",
     "OK" : "OK",
     "Cancel" : "Annuleren",
