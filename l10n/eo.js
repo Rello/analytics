@@ -11,6 +11,7 @@ OC.L10N.register(
     "Data" : "Datumoj",
     "Automation" : "Aŭtomatigo",
     "Saved" : "Konservita",
+    "Move up" : "Movi supren",
     "Move down" : "Movi malsupren",
     "Date" : "Date",
     "Region" : "Regiono",
