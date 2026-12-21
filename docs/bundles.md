@@ -71,7 +71,7 @@ The generic importer does not apply this duplicate prevention: importing the sam
 JSON twice intentionally creates two separate copies.
 
 The test helper `tests/playwright/setup_business_demo.js` calls this same installer
-and retains the result. `tests/playwright/bundle_import.js` checks ordinary JSON
+and retains the result. `tests/playwright/13_bundle_import.js` checks ordinary JSON
 and Nextcloud-file imports, invalid references, sharing, header filters, old
 single-report imports, and first-start navigation/reuse. It removes only its test
 objects; it does not modify the saved development demo.

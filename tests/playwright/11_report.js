@@ -1,8 +1,9 @@
-const { chromium } = require('playwright');
+const {closeScenario} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
-  openOrCreateStoredReport,
+  createStoredReport,
   ensureAnalyticsLoaded,
   attachPageIssueListeners,
   createCapture,
@@ -13,7 +14,7 @@ const reportSubheader = process.env.REPORT_SUBHEADER || 'Subheader %currentDate%
 const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_NAME);
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -25,18 +26,17 @@ const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_N
     steps.push('open analytics');
     await ensureAnalyticsLoaded(page, config);
 
-    steps.push(process.env.REPORT_NAME ? 'open or create shared regression report' : 'create regression report');
-    const action = await openOrCreateStoredReport(page, reportName, reportSubheader);
-    steps.push(`report ${action}`);
-    const navItemCount = await page.locator('#app-navigation a', { hasText: reportName }).count();
-    if (navItemCount === 0) {
-      issues.push(`warning:navigation entry for "${reportName}" not found`);
-    }
+    steps.push('create a new report and dataset with the wizard');
+    const reportId = await createStoredReport(page, reportName, reportSubheader);
+    await page.reload();
+    const entry = page.locator('#section-reports a[data-item_type="report"][data-id="' + reportId + '"]');
+    await entry.waitFor({state: 'attached'});
+    if (await entry.getAttribute('data-name') !== reportName) throw new Error('Created report name did not persist');
     await capture('created');
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -62,6 +62,6 @@ const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_N
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

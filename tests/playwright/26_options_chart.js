@@ -5,7 +5,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const {closeScenario} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
@@ -44,7 +45,7 @@ async function setAnalyticsModel(page, selector) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -353,10 +354,15 @@ async function setAnalyticsModel(page, selector) {
 
     steps.push('save disabled doughnut legend item');
     const doughnutLegendIndex = await page.evaluate(() => {
-      const legend = OCA.Analytics.chartObject.legend;
-      const legendItem = legend.legendItems.find((item) => item.datasetIndex !== -1);
-      legend.options.onClick(null, legendItem, legend);
-      return legendItem.index;
+      const chart = OCA.Analytics.chartObject;
+      const legend = chart.legend;
+      const item = legend.legendItems.find(item => item.datasetIndex !== -1 && !item.hidden && chart.getDataVisibility(item.index));
+      if (!item) throw new Error('Expected a visible doughnut slice to disable');
+      legend.options.onClick(null, item, legend);
+      if (chart.getDataVisibility(item.index) || !OCA.Analytics.currentReportData.options.dataoptions[item.index]?.hidden) {
+        throw new Error('The selected doughnut slice was not disabled before saving');
+      }
+      return item.index;
     });
     if (!(await page.locator('#saveIcon').isVisible())) {
       throw new Error('Expected a doughnut legend item selection to trigger the save report button');
@@ -393,7 +399,7 @@ async function setAnalyticsModel(page, selector) {
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -418,6 +424,6 @@ async function setAnalyticsModel(page, selector) {
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

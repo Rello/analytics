@@ -2,6 +2,7 @@
 namespace OCA\Analytics\Tests\Service;
 
 use OCA\Analytics\Activity\ActivityManager;
+use OCA\Analytics\BackgroundJob\StartOfDay;
 use OCA\Analytics\Controller\DatasourceController;
 use OCA\Analytics\Db\DataloadMapper;
 use OCA\Analytics\Notification\NotificationManager;
@@ -13,6 +14,7 @@ use OCA\Analytics\Service\VariableService;
 use OCA\Analytics\Service\FlexibleStorageService;
 use OCA\Analytics\Tests\Stubs\FakeL10N;
 use OCP\AppFramework\Http\NotFoundResponse;
+use OCP\AppFramework\Utility\ITimeFactory;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -384,11 +386,46 @@ class DataloadServiceTest extends TestCase {
 		$this->assertSame('Last field must be a valid number', $result['message']);
 	}
 
+	/** @dataProvider registeredSources */
+	public function testStartOfDayLoadUsesStoredProviderOptionsAndOwner(int $source, string $options): void {
+		$load = [
+			'id' => 42, 'name' => 'Morning', 'schedule' => 'b', 'dataset' => 11,
+			'datasource' => $source, 'option' => $options, 'user_id' => 'u2',
+		];
+		$loads = $this->createMock(DataloadMapper::class);
+		$loads->expects($this->once())->method('getDataloadBySchedule')->with('b')->willReturn([$load]);
+		$loads->expects($this->never())->method('readOwnById');
+		$loads->method('getDataloadById')->with(42)->willReturn($load);
+		$datasources = $this->createMock(DatasourceController::class);
+		$datasources->expects($this->once())->method('read')->with(
+			$source,
+			$this->callback(static fn (array $metadata): bool => $metadata['user_id'] === 'u2' && $metadata['link'] === $options),
+			false
+		)->willReturn(['header' => ['Region', 'Team', 'Count'], 'data' => [['West', 'Sales', 2]], 'error' => 0]);
+
+		$storage = $this->createMock(StorageService::class);
+		$storage->method('getRecordCount')->with(11, 'u2')->willReturn(['count' => 0]);
+		$storage->expects($this->once())->method('update')->with(11, 'West', 'Sales', 2, 'u2')
+			->willReturn(['insert' => 1, 'update' => 0, 'error' => 0]);
+		$service = $this->createService($datasources, $loads, storageService: $storage);
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('now')->willReturn(new \DateTimeImmutable('2026-03-11 00:05:00'));
+
+		(new StartOfDay($clock, new NullLogger(), $service))->run(null);
+	}
+
+	public static function registeredSources(): array {
+		return [
+			'Tables view' => [9955, '{"tableId":"12:3","columns":"1,2,3","timestamp":"false"}'],
+			'Forms' => [9966, '{"formId":"9","timestamp":"false"}'],
+		];
+	}
+
 	public function testScheduledDataloadDoesNotNotifyForPartialSuccess(): void {
 		$dataloadMapper = $this->createMock(DataloadMapper::class);
 		$dataloadMapper->expects($this->once())
 			->method('getDataloadBySchedule')
-			->with('hourly')
+			->with('h')
 			->willReturn([[
 				'id' => 42,
 				'dataset' => 11,
@@ -410,14 +447,14 @@ class DataloadServiceTest extends TestCase {
 			$notificationManager
 		);
 
-		$service->executeBySchedule('hourly');
+		$service->executeBySchedule('h');
 	}
 
 	public function testScheduledDataloadNotifiesForCompleteFailure(): void {
 		$dataloadMapper = $this->createMock(DataloadMapper::class);
 		$dataloadMapper->expects($this->once())
 			->method('getDataloadBySchedule')
-			->with('daily')
+			->with('d')
 			->willReturn([[
 				'id' => 42,
 				'dataset' => 11,
@@ -447,7 +484,7 @@ class DataloadServiceTest extends TestCase {
 		$logger->expects($this->once())
 			->method('error')
 			->with('Scheduled Analytics data load 42 for dataset 11 failed: External request failed (insert: 0, update: 0, delete: 0, errors: 3)', [
-				'schedule' => 'daily',
+				'schedule' => 'd',
 				'dataloadId' => 42,
 				'datasetId' => 11,
 				'datasourceId' => 4,
@@ -468,14 +505,14 @@ class DataloadServiceTest extends TestCase {
 
 		$this->expectException(\RuntimeException::class);
 		$this->expectExceptionMessage('Scheduled Analytics data loads failed: 42');
-		$service->executeBySchedule('daily');
+		$service->executeBySchedule('d');
 	}
 
 	public function testScheduledDataloadContinuesAfterException(): void {
 		$dataloadMapper = $this->createMock(DataloadMapper::class);
 		$dataloadMapper->expects($this->once())
 			->method('getDataloadBySchedule')
-			->with('hourly')
+			->with('h')
 			->willReturn([
 				[
 					'id' => 42,
@@ -503,7 +540,7 @@ class DataloadServiceTest extends TestCase {
 			->with(
 				'Scheduled Analytics data load threw an exception',
 				$this->callback(function (array $context): bool {
-					$this->assertSame('hourly', $context['schedule']);
+					$this->assertSame('h', $context['schedule']);
 					$this->assertSame(42, $context['dataloadId']);
 					$this->assertSame(11, $context['datasetId']);
 					$this->assertSame(4, $context['datasourceId']);
@@ -543,7 +580,7 @@ class DataloadServiceTest extends TestCase {
 
 		$this->expectException(\RuntimeException::class);
 		$this->expectExceptionMessage('Scheduled Analytics data loads failed: 42');
-		$service->executeBySchedule('hourly');
+		$service->executeBySchedule('h');
 	}
 
 	private function createScheduledServiceMock(

@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser} = require('./browser');
 const {buildScenarioConfig, ensureAnalyticsLoaded, createCapture, attachPageIssueListeners} = require('./common');
 const config = buildScenarioConfig('49');
 
 (async () => {
-    const browser = await chromium.launch({headless: config.headless});
+    const browser = await launchBrowser();
     const page = await browser.newPage({viewport: config.viewport});
     const capture = createCapture(page, config);
     const issues = [];

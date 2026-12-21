@@ -9,6 +9,7 @@
 namespace OCA\Analytics\Service;
 
 use OCA\Analytics\Db\DatasetMapper;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IDateTimeFormatter;
 use Psr\Log\LoggerInterface;
 
@@ -20,7 +21,8 @@ class VariableService {
 	public function __construct(
 		LoggerInterface    $logger,
 		DatasetMapper      $DatasetMapper,
-		IDateTimeFormatter $IDateTimeFormatter
+		IDateTimeFormatter $IDateTimeFormatter,
+		private ITimeFactory $time
 	) {
 		$this->logger = $logger;
 		$this->DatasetMapper = $DatasetMapper;
@@ -35,12 +37,12 @@ class VariableService {
 	 */
 	public function replaceThresholdsVariables($thresholds) {
 		foreach ($thresholds as &$threshold) {
-			$fields = ['value'];
-			foreach ($fields as $field) {
-				isset($threshold[$field]) ? $name = $threshold[$field] : $name = '';
-				$parsed = $this->parseFilter($name);
-				if (!$parsed) break;
-				$threshold[$field] = $parsed['6$startDate'];
+			// Notification queries return the stored target, display queries alias it to value.
+			$field = array_key_exists('target', $threshold) ? 'target' : 'value';
+			$parsed = $this->parseFilter($threshold[$field] ?? '');
+			if ($parsed) {
+				$start = is_array($parsed['value']) ? $parsed['value'][0] : $parsed['value'];
+				$threshold[$field] = date('Y-m-d', $start);
 			}
 		}
 		return $thresholds;
@@ -54,6 +56,7 @@ class VariableService {
 	 */
 	public function replaceTextVariables($datasetMetadata) {
 		$fields = ['name', 'subheader'];
+		$now = $this->time->now()->getTimestamp();
 		foreach ($fields as $field) {
 			isset($datasetMetadata[$field]) ? $name = $datasetMetadata[$field] : $name = '';
 
@@ -62,11 +65,11 @@ class VariableService {
 				foreach ($matches[0] as $match) {
 					$replace = null;
 					if ($match === '%currentDate%') {
-						$replace = $this->IDateTimeFormatter->formatDate(time(), 'short');
+						$replace = $this->IDateTimeFormatter->formatDate($now, 'short');
 					} elseif ($match === '%currentTime%') {
-						$replace = $this->IDateTimeFormatter->formatTime(time(), 'short');
+						$replace = $this->IDateTimeFormatter->formatTime($now, 'short');
 					} elseif ($match === '%now%') {
-						$replace = time();
+						$replace = $now;
 					} elseif ($match === '%lastUpdateDate%') {
 						$timestamp = $this->DatasetMapper->getLastUpdate($datasetMetadata['dataset']);
 						$replace = $this->IDateTimeFormatter->formatDate($timestamp, 'short');
@@ -97,14 +100,15 @@ class VariableService {
 		if ($field !== null) {
 			preg_match_all("/%.*?%/", $field, $matches);
 			if (count($matches[0]) > 0) {
+				$now = $this->time->now()->getTimestamp();
 				foreach ($matches[0] as $match) {
 					$replace = null;
 					if ($match === '%currentDate%') {
-						$replace = date("Y-m-d");
+						$replace = date("Y-m-d", $now);
 					} elseif ($match === '%currentTime%') {
-						$replace = $this->IDateTimeFormatter->formatTime(time(), 'short');
+						$replace = $this->IDateTimeFormatter->formatTime($now, 'short');
 					} elseif ($match === '%now%') {
-						$replace = time();
+						$replace = $now;
 					}
 					if ($replace !== null) {
 						$field = preg_replace('/' . $match . '/', $replace, $field);
@@ -125,7 +129,8 @@ class VariableService {
 	public function replaceDatasourceColumns($columns) {
 		$parsed = $this->parseFilter($columns);
 		$format = $this->parseFormat($columns);
-		if (!$parsed) return $columns;
+		// A single column cannot represent both ends of a quarter range.
+		if (!$parsed || is_array($parsed['value'])) return $columns;
 		return date($format, $parsed['value']);
 	}
 
@@ -215,7 +220,7 @@ class VariableService {
 			preg_match('/[0-9]+/', $filter, $offsetMatch); // how much
 			preg_match('/(day|days|week|weeks|month|months|year|years|quarter|quarters)$/', $filter, $unitMatch); // unit
 
-			if (!$directionMatch[0] || !$unitMatch[0]) {
+			if (empty($directionMatch[0]) || empty($unitMatch[0])) {
 				// no known text variables found
 				return false;
 			}
@@ -226,10 +231,11 @@ class VariableService {
 			// remove "s" to unify e.g. weeks => week
 			$unit = rtrim($unitMatch[0], 's');
 			$direction = strtolower($directionMatch[0]);
+			$now = $this->time->now()->getTimestamp();
 
 			if ($unit === 'quarter') {
-				$currentMonth = (int)date('n');
-				$currentYear = (int)date('Y');
+				$currentMonth = (int)date('n', $now);
+				$currentYear = (int)date('Y', $now);
 				$currentQuarter = (int)ceil($currentMonth / 3);
 				$currentQuarterIndex = (($currentYear - 1) * 4) + $currentQuarter - 1;
 
@@ -296,7 +302,6 @@ class VariableService {
 				];
 				//$this->logger->info('parseFilter quarter: ' . json_encode($return));
 			} else {
-				// Existing logic for other units
 				if ($direction === "last" || $direction === "yester") {
 					$dir = '-';
 				} elseif ($direction === "next") {
@@ -306,18 +311,15 @@ class VariableService {
 					$offset = 0;
 				}
 				$timeString = $dir . $offset . ' ' . $unit;
-				$baseDate = strtotime($timeString);
-
-				if ($unit === 'day') {
-					$startString = 'today';
-				} elseif ($unit === 'month') {
-					$startString = 'first day of this month';
-				} elseif ($unit === 'year') {
-					$startString = 'first day of January';
-				} else {
-					$startString = 'first day of this ' . $unit;
-				}
-				$startTS = strtotime($startString, $baseDate);
+				// Anchor first so offsets from the 31st cannot overflow a shorter month.
+				$startString = match ($unit) {
+					'day' => 'today',
+					'week' => 'monday this week midnight',
+					'month' => 'first day of this month midnight',
+					'year' => 'first day of January midnight',
+				};
+				$baseDate = strtotime($startString, $now);
+				$startTS = strtotime($timeString, $baseDate);
 				$start = date("Y-m-d", $startTS);
 
 				$return = [
@@ -350,7 +352,7 @@ class VariableService {
 		if (count($matches[0]) > 0) {
 			return $matches[0][0];
 		} else {
-			return 'Y-m-d H:m:s';
+			return 'Y-m-d H:i:s';
 		}
 	}
 }

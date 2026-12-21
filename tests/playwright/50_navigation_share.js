@@ -5,286 +5,176 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const fs = require('fs/promises');
-const path = require('path');
-const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const {randomUUID} = require('node:crypto');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
-  buildUniqueName,
-  clickFirst,
   ensureAnalyticsLoaded,
   attachPageIssueListeners,
   createCapture,
   openNavigationShareDialog,
-  openOrCreateStoredReport,
 } = require('./common');
+const {createReportFixture, closeScenario} = require('./fixtures/reports');
 
 const config = buildScenarioConfig('50');
-const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_NAME);
-const sharePassword = process.env.SHARE_PASSWORD || 'test';
+const reportName = 'Playwright share ' + randomUUID();
+const sharePassword = randomUUID();
 
-function shareRows(page) {
-  return page.locator('#linkShareList li[data-id]:not([data-id="0"])');
+function shareResponse(page, method, suffix = '') {
+  return page.waitForResponse(response => response.request().method() === method
+    && new URL(response.url()).pathname.endsWith('/apps/analytics/share' + suffix));
 }
 
-async function capturePage(page, name) {
-  const safeName = String(name || '')
-    .trim()
-    .replace(/[^\w.-]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  const fileName = config.artifactFlat
-    ? `${String(config.artifactPrefix || config.scriptId).replace(/[^\w.-]+/g, '_')}_${safeName}.png`
-    : `${safeName}.png`;
-  const dir = config.artifactFlat
-    ? config.artifactRoot
-    : path.join(config.artifactRoot, config.scriptId);
-
-  await fs.mkdir(dir, { recursive: true });
-  await page.screenshot({ path: path.join(dir, fileName), fullPage: true });
-}
-
-async function createLinkShare(page) {
-  const result = await page.evaluate(async () => {
-    const itemType = document.getElementById('shareItemType')?.value;
-    const itemId = document.getElementById('shareItemId')?.value;
-    const shareType = document.getElementById('newLinkShare')?.dataset?.shareType;
-    const requestUrl = OC.generateUrl('apps/analytics/share');
-
-    const response = await fetch(requestUrl, {
-      method: 'POST',
-      headers: OCA.Analytics.headers(),
-      body: JSON.stringify({
-        item_type: itemType,
-        item_source: itemId,
-        type: shareType,
-      }),
-    });
-
-    const body = await response.text();
-    let json = null;
-    try {
-      json = JSON.parse(body);
-    } catch (error) {
-      json = null;
-    }
-
-    if (response.ok && json) {
-      await OCA.Analytics.Share.updateShareModal(itemType, itemId);
-    }
-
-    return {
-      ok: response.ok,
-      status: response.status,
-      body,
-      json,
-      itemType,
-      itemId,
-      shareType,
-    };
-  });
-
-  if (!result.ok || !result.json) {
-    const snippet = (result.body || '').replace(/\s+/g, ' ').trim().slice(0, 240);
-    throw new Error(
-      `Create share failed (${result.status}) for ${result.itemType}/${result.itemId} type=${result.shareType}. Response: ${snippet}`
-    );
-  }
-}
-
-async function getCreatedShareRow(page) {
-  const rows = shareRows(page);
-  await rows.first().waitFor({ state: 'visible', timeout: 15000 });
-  return rows.first();
+// Every mutation rebuilds the dialog and fetches the list again. Check both responses.
+async function changeShare(page, reportId, action, method, shareId) {
+  const [write, read] = await Promise.all([
+    shareResponse(page, method, shareId ? '/' + shareId : ''),
+    shareResponse(page, 'GET', '/report/' + reportId),
+    action.click(),
+  ]);
+  assert.equal(write.status(), 200);
+  assert.equal(await write.json(), true);
+  assert.equal(read.status(), 200);
+  return read.json();
 }
 
 async function openShareRowMenu(row) {
-  const moreButton = row.locator('#moreIcon, .icon-more').first();
-  await moreButton.waitFor({ state: 'visible', timeout: 10000 });
-  await moreButton.click();
-  const menu = row.locator('.popovermenu.menu').first();
-  await menu.waitFor({ state: 'visible', timeout: 10000 });
+  await row.locator('#moreIcon').click();
+  const menu = row.locator('.popovermenu.menu');
+  await menu.waitFor({state: 'visible'});
   return menu;
 }
 
-async function setPasswordProtection(row, password) {
-  const menu = await openShareRowMenu(row);
-  const passwordToggle = menu.locator('input[id^="showPassword"]').first();
-  if (!(await passwordToggle.isChecked())) {
-    await menu.locator('label[for^="showPassword"]').first().click();
-  }
-  const passwordInput = row.locator('.linkPassText').first();
-  await passwordInput.waitFor({ state: 'visible', timeout: 10000 });
-  await passwordInput.fill(password);
-  await row.locator('#linkPassSubmit, .share-pass-submit').first().click();
-  await row.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+async function submitPassword(visitor, password) {
+  await visitor.locator('#password').fill(password);
+  const [response] = await Promise.all([
+    visitor.waitForResponse(r => r.request().method() === 'POST'
+      && new URL(r.url()).pathname.includes('/apps/analytics/p/')),
+    visitor.locator('#password-submit').click(),
+  ]);
+  return response.status();
 }
 
-async function setNavigationPermission(row, enabled) {
-  const menu = await openShareRowMenu(row);
-  const canNavigateToggle = menu.locator('input[id^="shareEditing"]').first();
-  const isChecked = await canNavigateToggle.isChecked();
-  if (isChecked !== enabled) {
-    if (enabled) {
-      await menu.locator('label[for^="shareEditing"]').first().click();
-    } else {
-      await menu.locator('label[for^="shareEditing"]').first().click();
-    }
-  }
-  await row.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
-}
-
-async function deleteShare(page, row) {
-  const shareId = await row.getAttribute('data-id');
-  if (!shareId) {
-    throw new Error('Missing share id for delete');
-  }
-
-  const result = await page.evaluate(async (targetShareId) => {
-    const response = await fetch(OC.generateUrl(`apps/analytics/share/${targetShareId}`), {
-      method: 'DELETE',
-      headers: OCA.Analytics.headers(),
-    });
-    const body = await response.text();
-    let json = null;
-    try {
-      json = JSON.parse(body);
-    } catch (error) {
-      json = null;
-    }
-
-    const itemType = document.getElementById('shareItemType')?.value;
-    const itemId = document.getElementById('shareItemId')?.value;
-    if (response.ok && json) {
-      await OCA.Analytics.Share.updateShareModal(itemType, itemId);
-    }
-
-    return { ok: response.ok, status: response.status, body, json, shareId: targetShareId };
-  }, shareId);
-
-  if (!result.ok || !result.json) {
-    const snippet = (result.body || '').replace(/\s+/g, ' ').trim().slice(0, 240);
-    throw new Error(`Delete share failed (${result.status}) for share ${result.shareId}. Response: ${snippet}`);
-  }
-
-  await row.waitFor({ state: 'detached', timeout: 15000 });
-}
-
-async function openPublicShare(page, row) {
-  const href = await row.locator('#shareOpenDirect').first().getAttribute('href');
-  if (!href) {
-    throw new Error('Missing public share href');
-  }
-  const targetUrl = href.startsWith('http') ? href : new URL(href, page.url()).toString();
-  const sharedPage = await page.context().newPage();
-  await sharedPage.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
-  return sharedPage;
-}
-
-async function unlockPublicShare(sharedPage, password) {
-  const passwordInput = sharedPage.locator('#password').first();
-  const visible = await passwordInput.isVisible().catch(() => false);
-  if (!visible) {
-    return;
-  }
-  await passwordInput.fill(password);
-  await clickFirst(sharedPage, ['#password-submit'], 'public share password submit');
-}
-
-async function assertRestrictedPublicShare(sharedPage, expectedName) {
-  await sharedPage.locator('#reportHeader').first().waitFor({ state: 'visible', timeout: 30000 });
-  const headerText = (await sharedPage.locator('#reportHeader').first().innerText()).trim();
-  if (!headerText.includes(expectedName)) {
-    throw new Error(`Expected shared report header to include "${expectedName}", got "${headerText}"`);
+async function checkPublicData(visitor, dataUrl, expectedStatus) {
+  const requesttoken = await visitor.evaluate(() => document.head.dataset.requesttoken || window.OC?.requestToken);
+  const response = await visitor.request.get(dataUrl, {
+    headers: {requesttoken, 'OCS-APIREQUEST': 'true'},
+    maxRedirects: 0,
+  });
+  assert.equal(response.status(), expectedStatus, 'Public report data access');
+  if (expectedStatus === 200) {
+    const report = await response.json();
+    assert.equal(report.options.name, reportName);
+    assert.ok(report.data.some(row => row[0] === 'Top N' && Number(row[2]) === 5));
   }
 }
 
-async function assertNavigationEnabledPublicShare(sharedPage) {
-  await sharedPage.locator('#reportHeader').first().waitFor({ state: 'visible', timeout: 30000 });
-  await sharedPage.locator('#menuBar').first().waitFor({ state: 'visible', timeout: 15000 });
-  await sharedPage.locator('#addFilterIcon').first().waitFor({ state: 'visible', timeout: 15000 });
+async function checkReport(visitor, canNavigate) {
+  await visitor.locator('#reportHeader').waitFor({state: 'visible'});
+  assert.equal((await visitor.locator('#reportHeader').innerText()).trim(), reportName);
+  await visitor.locator('#tableContainer tbody tr').filter({hasText: 'Top N'}).waitFor();
+  assert.equal(await visitor.locator('#menuBar').isVisible(), canNavigate);
+  assert.equal(await visitor.locator('#addFilterIcon').isVisible(), canNavigate);
+}
+
+function checkRevokedLink(response, link) {
+  assert.ok([302, 303].includes(response.status()), 'Invalid share must redirect, got HTTP ' + response.status());
+  const login = new URL(response.headers().location, link);
+  assert.equal(login.origin, link.origin);
+  assert.match(login.pathname, /\/login\/?$/);
+  assert.match(login.searchParams.get('redirect_url'), /\/apps\/analytics\/?$/);
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
-  const context = await browser.newContext({ viewport: config.viewport });
-  const page = await context.newPage();
+  const browser = await launchBrowser();
+  const page = await browser.newPage({viewport: config.viewport});
   const issues = [];
-  const steps = [];
-  const capture = createCapture(page, config);
-
   attachPageIssueListeners(page, issues);
-
   try {
-    steps.push('open analytics');
     await ensureAnalyticsLoaded(page, config);
-
-    steps.push('open or create shared regression report');
-    const reportState = await openOrCreateStoredReport(page, reportName, 'Navigation share regression');
-    steps.push(`report ${reportState}`);
-
-    steps.push('open share dialog');
-    await openNavigationShareDialog(page, reportName);
-
-    steps.push('create password protected public share');
-    await createLinkShare(page);
-    let row = await getCreatedShareRow(page);
-    await setPasswordProtection(row, sharePassword);
-    row = await getCreatedShareRow(page);
-
-    steps.push('verify restricted public share');
-    let sharedPage = await openPublicShare(page, row);
-    await unlockPublicShare(sharedPage, sharePassword);
-    await assertRestrictedPublicShare(sharedPage, reportName);
-    await capturePage(sharedPage, 'public_share_restricted');
-    await sharedPage.close();
-
-    steps.push('enable navigation permission on share');
-    await setNavigationPermission(row, true);
-    row = await getCreatedShareRow(page);
-    const canNavigateEnabled = await row.locator('input[id^="shareEditing"]').first().isChecked().catch(() => false);
-    if (!canNavigateEnabled) {
-      throw new Error('Expected can navigate toggle to stay enabled after updating the share');
-    }
-
-    steps.push('verify navigation enabled public share');
-    sharedPage = await openPublicShare(page, row);
-    await unlockPublicShare(sharedPage, sharePassword);
-    await assertNavigationEnabledPublicShare(sharedPage);
-    await capturePage(sharedPage, 'public_share_navigation');
-    await sharedPage.close();
-
-    steps.push('delete public share');
-    await deleteShare(page, row);
-    await page.locator('#newLinkShare').first().waitFor({ state: 'visible', timeout: 15000 });
-
-    const result = {
-      scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
-      baseUrl: config.baseUrl,
-      finalUrl: page.url(),
-      reportName,
-      steps,
-      issues,
+    const {reportId} = await createReportFixture(page, reportName, {seed: true});
+    const [initial] = await Promise.all([
+      shareResponse(page, 'GET', '/report/' + reportId),
+      openNavigationShareDialog(page, reportName),
+    ]);
+    assert.deepEqual(await initial.json(), [], 'New report must have no shares');
+    assert.equal(await page.locator('#shareItemId').inputValue(), String(reportId));
+    const original = await changeShare(page, reportId, page.locator('#newLinkShare'), 'POST');
+    assert.equal(original.length, 1);
+    const onlyNewLink = links => {
+      assert.deepEqual(links.filter(link => link.id === original[0].id), original, 'The older link changed');
+      const added = links.filter(link => link.id !== original[0].id);
+      assert.equal(added.length, 1);
+      return added[0];
     };
-    console.log(JSON.stringify(result, null, 2));
-    if (result.status !== 'PASS') {
-      process.exitCode = 1;
-    }
+    const links = await changeShare(page, reportId, page.locator('#newLinkShare'), 'POST');
+    const shareId = Number(onlyNewLink(links).id);
+    assert.ok(Number.isSafeInteger(shareId) && shareId > 0);
+    const row = page.locator('#linkShareList li[data-id="' + shareId + '"]');
+    const menu = await openShareRowMenu(row);
+    await menu.locator('label[for^="showPassword"]').click();
+    await row.locator('input.linkPassText[type="password"]').fill(sharePassword);
+    const protectedLink = onlyNewLink(await changeShare(page, reportId, row.locator('#linkPassSubmit'), 'PUT', shareId));
+    assert.equal(Number(protectedLink.id), shareId);
+    assert.equal(protectedLink.pass, true);
+    assert.equal(Number(protectedLink.permissions), 1);
+
+    // Keep the visitor separate from the owner, including cookies and local storage.
+    const visitor = await browser.newPage({viewport: config.viewport});
+    attachPageIssueListeners(visitor, issues);
+    const href = await row.locator('#shareOpenDirect').getAttribute('href');
+    const link = new URL(href, page.url());
+    assert.equal(link.origin, new URL(config.baseUrl).origin);
+    assert.ok(link.pathname.endsWith('/apps/analytics/p/' + protectedLink.token));
+    const dataUrl = link.href.replace('/apps/analytics/p/', '/apps/analytics/data/public/');
+    await visitor.goto(link.href);
+    await visitor.locator('fieldset.warning .warning-info').waitFor();
+    assert.equal(await visitor.locator('#reportHeader').count(), 0);
+    await checkPublicData(visitor, dataUrl, 404);
+    const blank = await visitor.request.post(link.href, {form: {password: ''}, maxRedirects: 0});
+    assert.equal(blank.status(), 200, 'A blank password must keep the password prompt');
+    await checkPublicData(visitor, dataUrl, 404);
+    assert.equal(await submitPassword(visitor, 'incorrect'), 200);
+    await visitor.locator('fieldset.warning div.warning').waitFor();
+    assert.equal(await visitor.locator('#reportHeader').count(), 0);
+    await checkPublicData(visitor, dataUrl, 404);
+
+    assert.ok([302, 303].includes(await submitPassword(visitor, sharePassword)), 'Successful login must redirect');
+    await checkReport(visitor, false);
+    await checkPublicData(visitor, dataUrl, 200);
+    await createCapture(visitor, config)('public_share_restricted');
+
+    const permissionMenu = await openShareRowMenu(row);
+    const enabled = onlyNewLink(await changeShare(page, reportId,
+      permissionMenu.locator('label[for^="shareEditing"]'), 'PUT', shareId));
+    assert.equal(Number(enabled.id), shareId);
+    assert.equal(Number(enabled.permissions), 2);
+    assert.equal(enabled.pass, true);
+    assert.equal(await row.locator('input[id^="shareEditing"]').isChecked(), true);
+    await visitor.reload();
+    await checkReport(visitor, true);
+    await createCapture(visitor, config)('public_share_navigation');
+
+    const deleteMenu = await openShareRowMenu(row);
+    assert.deepEqual(await changeShare(page, reportId, deleteMenu.locator('#deleteShareIcon'), 'DELETE', shareId), original);
+    await row.waitFor({state: 'detached'});
+    await checkPublicData(visitor, dataUrl, 404);
+    const fresh = await browser.newContext();
+    checkRevokedLink(await fresh.request.get(link.href, {maxRedirects: 0}), link);
+    checkRevokedLink(await fresh.request.get(link.href.replace('/p/', '/pm/'), {maxRedirects: 0}), link);
+    checkRevokedLink(await fresh.request.post(link.href, {form: {password: sharePassword}, maxRedirects: 0}), link);
+    await fresh.close();
+    assert.deepEqual(issues, []);
   } catch (error) {
-    const result = {
-      scriptId: config.scriptId,
-      status: 'FAIL',
-      baseUrl: config.baseUrl,
-      finalUrl: page.url(),
-      reportName,
-      steps,
-      issues: issues.concat([`fatal:${error.message}`]),
-    };
-    await capture('failure_state').catch(() => {});
-    console.log(JSON.stringify(result, null, 2));
-    process.exitCode = 1;
+    await createCapture(page, config)('failure_state').catch(() => {});
+    throw error;
   } finally {
-    await browser.close();
+    // Deleting this scenario's report also revokes its link on early failures.
+    await closeScenario(page, browser);
   }
-})();
+  console.log(JSON.stringify({scriptId: config.scriptId, status: 'PASS', reportName}));
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

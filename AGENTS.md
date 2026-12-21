@@ -13,7 +13,7 @@ This `AGENTS.md` file provides guidelines for OpenAI Codex and other AI agents i
 | `/css/3rdParty` | Third-party CSS plugins.                            | Do not modify        |
 | `/sample_data`  | Example data for human reference.                   | Irrelevant to agents |
 | `/screenshots`  | UI images for documentation purposes.               | Irrelevant to agents |
-| `/tests`        | phpUnit and SeleniumIDE test cases                  | use if possible      |
+| `/tests`        | PHPUnit, integration and Playwright tests            | use if possible      |
 
 ## General Guidance
 
@@ -27,7 +27,11 @@ For every user-facing change, add a meaningful one-liner to the corresponding se
 
 When fixing a GitHub issue, add the `pending release` label and comment on the issue with a link to the pushed commit.
 
-Test execution instructions are maintained in `tests/INSTRUCTIONS.md`; prefer the reusable wrappers `tests/run-unit.sh` and `tests/run-playwright.sh` over ad-hoc container commands.
+Follow `tests/INSTRUCTIONS.md` and use `tests/run-unit.sh` and `tests/run-playwright.sh`. Test the change and a relevant rejection or boundary at the smallest layer that can verify the result. For writes, check persisted values and what must stay unchanged.
+
+Name functional Playwright tests `NN_description.js` using an unused number near related tests. Register the same ID in numeric order in `tests/playwright/scenarios.js`. Keep accessibility, infrastructure and manual setup scripts unnumbered.
+
+Reuse shared fixtures, run independently and clean up only IDs created by the scenario in `finally`.
 
 No nodejs or vue components are used. Everything is plain Javascript. 
 

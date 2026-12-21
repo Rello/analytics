@@ -5,7 +5,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const {launchBrowser} = require('./browser');
+const { closeScenario } = require('./fixtures/reports');
 const {
   buildScenarioConfig,
   buildUniqueName,
@@ -71,22 +73,6 @@ async function deleteThreshold(page, expectedText) {
   await waitForThresholdTextGone(page, expectedText);
 }
 
-async function deleteAllThresholds(page) {
-  for (let index = 0; index < 10; index += 1) {
-    const button = page.locator('#thresholdList .analyticsTesting').first();
-    if (!(await button.count())) {
-      return;
-    }
-    await button.click();
-    await page.waitForTimeout(300);
-  }
-
-  const remaining = await thresholdTexts(page);
-  if (remaining.length) {
-    throw new Error(`Expected threshold cleanup to finish, found ${JSON.stringify(remaining)}`);
-  }
-}
-
 async function assertSyntheticThresholdColoring(page) {
   const result = await page.evaluate(() => {
     const row = document.createElement('tr');
@@ -126,7 +112,7 @@ async function assertSyntheticThresholdColoring(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -142,9 +128,9 @@ async function assertSyntheticThresholdColoring(page) {
     const seedState = await ensureStoredReportWithDefaultData(page, reportName, 'Threshold options regression');
     steps.push(`report ${seedState}`);
 
-    steps.push('open threshold dialog and reset existing thresholds');
+    steps.push('verify new report has no thresholds');
     await openThresholdDialog(page, 'threshold options');
-    await deleteAllThresholds(page);
+    assert.deepEqual(await thresholdTexts(page), []);
 
     steps.push('create column 2 threshold and validate list entry');
     await createThreshold(page, {
@@ -193,24 +179,24 @@ async function assertSyntheticThresholdColoring(page) {
 
     await capture('applied');
 
-    /*await openThresholdDialog(page, 'threshold options validation');
-    await waitForThresholdText(page, 'Column 1 = Dimension 11');
+    await page.locator('#tableContainer tbody tr').filter({hasText: 'Top N'}).waitFor();
+    const colors = await page.locator('#tableContainer tbody tr').evaluateAll(rows =>
+      Object.fromEntries(rows.map(row => [
+        row.cells[0].textContent.trim(), [row.style.backgroundColor, row.cells[2].style.color],
+      ]))
+    );
+    assert.deepEqual(colors['Dimension 1'], ['moccasin', ''], 'Row threshold only');
+    assert.deepEqual(colors['Dimension 11'], ['', 'green'], 'Value threshold only');
+    assert.deepEqual(colors['Top N'], ['', ''], 'Deleted threshold must no longer apply');
 
-    const reloadedThresholds = await thresholdTexts(page);
-    if (!reloadedThresholds.includes('Column 1 = Dimension 11')) {
-      throw new Error(`Expected threshold to persist after reload, got ${JSON.stringify(reloadedThresholds)}`);
-    }
-
-    steps.push('cleanup threshold state');
-    await deleteAllThresholds(page);
-    const finalThresholds = await thresholdTexts(page);
-    if (finalThresholds.length !== 0) {
-      throw new Error(`Expected threshold cleanup to leave no entries, got ${JSON.stringify(finalThresholds)}`);
-    }*/
+    await openThresholdDialog(page, 'threshold options validation');
+    await waitForThresholdText(page, 'Column 1 = Dimension 1');
+    await waitForThresholdText(page, 'Value = 2');
+    assert.deepEqual((await thresholdTexts(page)).sort(), ['Column 1 = Dimension 1', 'Value = 2']);
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -235,6 +221,6 @@ async function assertSyntheticThresholdColoring(page) {
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

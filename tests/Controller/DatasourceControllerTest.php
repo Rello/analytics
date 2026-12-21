@@ -491,14 +491,14 @@ class DatasourceControllerTest extends TestCase {
     /**
      * Confirms stale drilldown indices are sanitized out of returned filter options.
      */
-    public function testReadSanitizesStaleDrilldownAndDoesNotAggregate(): void {
+    public function testReadSanitizesStaleDrilldownAndUsesDefaultAggregation(): void {
         $localCsv = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
         $localCsv->expects($this->once())
             ->method('readData')
             ->willReturn([
                 'header' => ['Country', 'Value'],
                 'dimensions' => ['Country'],
-                'data' => [['Germany', 1], ['France', 2]],
+                'data' => [['Germany', 1], ['Germany', 2], ['France', 4]],
                 'error' => 0,
             ]);
 
@@ -511,158 +511,38 @@ class DatasourceControllerTest extends TestCase {
 
         $result = $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata, false);
 
-        $this->assertCount(2, $result['data']);
+        $this->assertSame([['Germany', 3], ['France', 4]], $result['data']);
         $this->assertSame('{}', $result['filteroptions']);
     }
 
-    /**
-     * Confirms aggregate=true merges duplicate rows by visible dimensions.
-     */
-    public function testReadAggregatesDuplicateRowsWhenAggregateFlagIsTrueWithoutDrilldown(): void {
-        $localCsv = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
-        $localCsv->expects($this->once())
-            ->method('readData')
-            ->willReturn([
-                'header' => ['Country', 'Region', 'Value'],
-                'dimensions' => ['Country', 'Region'],
-                'data' => [
-                    ['Germany', 'EU', 1],
-                    ['Germany', 'EU', 2],
-                ],
-                'error' => 0,
-            ]);
-
-        $controller = $this->createController($localCsv);
-        $metadata = [
-            'link' => '{"link":"/data.csv"}',
-            'user_id' => 'u1',
-            'filteroptions' => '{"aggregate":true}',
-        ];
-
-        $result = $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata, false);
-
-        $this->assertCount(1, $result['data']);
-        $this->assertSame(['Germany', 'EU', 3], $result['data'][0]);
+    public static function aggregationOptions(): iterable {
+        yield 'explicit aggregation' => ['{"aggregate":true}', true, null];
+        yield 'absent aggregate option' => ['{}', true, null];
+        yield 'absent filteroptions field' => [null, true, null];
+        yield 'empty filteroptions' => ['', true, null];
+        yield 'array normalized to object' => ['[]', true, '{}'];
+        yield 'explicit opt-out' => ['{"aggregate":false}', false, null];
     }
 
-    /**
-     * Confirms aggregation is enabled by default when the aggregate option is omitted.
-     */
-    public function testReadAggregatesDuplicateRowsWhenAggregateOptionIsOmitted(): void {
+    /** @dataProvider aggregationOptions */
+    public function testReadAggregatesDuplicatesUnlessDisabled(?string $options, bool $aggregate, ?string $sanitized): void {
+        $rows = [['Germany', 'EU', 1], ['Germany', 'EU', 2]];
         $localCsv = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
-        $localCsv->expects($this->once())
-            ->method('readData')
-            ->willReturn([
-                'header' => ['Country', 'Region', 'Value'],
-                'dimensions' => ['Country', 'Region'],
-                'data' => [
-                    ['Germany', 'EU', 1],
-                    ['Germany', 'EU', 2],
-                ],
-                'error' => 0,
-            ]);
+        $localCsv->expects($this->once())->method('readData')->willReturn([
+            'header' => ['Country', 'Region', 'Value'],
+            'dimensions' => ['Country', 'Region'],
+            'data' => $rows,
+            'error' => 0,
+        ]);
+        $metadata = ['link' => '{"link":"/data.csv"}', 'user_id' => 'u1'];
+        if ($options !== null) {
+            $metadata['filteroptions'] = $options;
+        }
 
-        $controller = $this->createController($localCsv);
-        $metadata = [
-            'link' => '{"link":"/data.csv"}',
-            'user_id' => 'u1',
-            'filteroptions' => '{}',
-        ];
+        $result = $this->createController($localCsv)->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata, false);
 
-        $result = $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata, false);
-
-        $this->assertCount(1, $result['data']);
-        $this->assertSame(['Germany', 'EU', 3], $result['data'][0]);
-    }
-
-    /**
-     * Confirms aggregation still runs when report metadata has no filteroptions field.
-     */
-    public function testReadAggregatesDuplicateRowsWhenFilterOptionsAreMissing(): void {
-        $localCsv = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
-        $localCsv->expects($this->once())
-            ->method('readData')
-            ->willReturn([
-                'header' => ['Country', 'Region', 'Value'],
-                'dimensions' => ['Country', 'Region'],
-                'data' => [
-                    ['Germany', 'EU', 1],
-                    ['Germany', 'EU', 2],
-                ],
-                'error' => 0,
-            ]);
-
-        $controller = $this->createController($localCsv);
-        $metadata = [
-            'link' => '{"link":"/data.csv"}',
-            'user_id' => 'u1',
-        ];
-
-        $result = $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata, false);
-
-        $this->assertCount(1, $result['data']);
-        $this->assertSame(['Germany', 'EU', 3], $result['data'][0]);
-    }
-
-    /**
-     * Confirms empty-string filteroptions are normalized and aggregation still runs by default.
-     */
-    public function testReadAggregatesDuplicateRowsWhenFilterOptionsAreEmptyString(): void {
-        $localCsv = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
-        $localCsv->expects($this->once())
-            ->method('readData')
-            ->willReturn([
-                'header' => ['Country', 'Region', 'Value'],
-                'dimensions' => ['Country', 'Region'],
-                'data' => [
-                    ['Germany', 'EU', 1],
-                    ['Germany', 'EU', 2],
-                ],
-                'error' => 0,
-            ]);
-
-        $controller = $this->createController($localCsv);
-        $metadata = [
-            'link' => '{"link":"/data.csv"}',
-            'user_id' => 'u1',
-            'filteroptions' => '',
-        ];
-
-        $result = $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata, false);
-
-        $this->assertCount(1, $result['data']);
-        $this->assertSame(['Germany', 'EU', 3], $result['data'][0]);
-    }
-
-    /**
-     * Confirms array-style filteroptions are sanitized to {} and default aggregation still applies.
-     */
-    public function testReadSanitizesArrayFilterOptionsAndAggregatesByDefault(): void {
-        $localCsv = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
-        $localCsv->expects($this->once())
-            ->method('readData')
-            ->willReturn([
-                'header' => ['Country', 'Region', 'Value'],
-                'dimensions' => ['Country', 'Region'],
-                'data' => [
-                    ['Germany', 'EU', 1],
-                    ['Germany', 'EU', 2],
-                ],
-                'error' => 0,
-            ]);
-
-        $controller = $this->createController($localCsv);
-        $metadata = [
-            'link' => '{"link":"/data.csv"}',
-            'user_id' => 'u1',
-            'filteroptions' => '[]',
-        ];
-
-        $result = $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata, false);
-
-        $this->assertSame('{}', $result['filteroptions']);
-        $this->assertCount(1, $result['data']);
-        $this->assertSame(['Germany', 'EU', 3], $result['data'][0]);
+        $this->assertSame($aggregate ? [['Germany', 'EU', 3]] : $rows, $result['data']);
+        $this->assertSame($sanitized, $result['filteroptions'] ?? null);
     }
 
     /**

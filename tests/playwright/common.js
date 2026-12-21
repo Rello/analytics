@@ -1,4 +1,7 @@
+const assert = require('node:assert/strict');
 const fs = require('fs/promises');
+const {randomUUID} = require('node:crypto');
+const {createReportFixture, fixtureApi, trackReportCreation} = require('./fixtures/reports');
 const path = require('path');
 
 function buildScenarioConfig(scriptId, options = {}) {
@@ -38,22 +41,17 @@ function sanitizeFileFragment(value) {
 }
 
 function buildUniqueName(prefix, explicitName) {
-  if (explicitName) {
-    return explicitName;
-  }
-  const safePrefix = sanitizeNameFragment(prefix) || 'Playwright';
-  const suffix = new Date().toISOString().replace(/[^\d]/g, '').slice(0, 17);
-  return `${safePrefix} ${suffix}`;
+  const safePrefix = sanitizeNameFragment(explicitName || prefix) || 'Playwright';
+  return safePrefix.slice(0, 40) + ' ' + randomUUID().slice(0, 12);
 }
 
 async function waitForIdle(page, timeout = 20000) {
-  await page.waitForLoadState('networkidle', { timeout }).catch(() => {});
+  await page.waitForLoadState('networkidle', { timeout });
 }
 
 async function clickFirst(page, selectors, label, options = {}) {
   const throwOnMissing = options.throwOnMissing !== false;
   const timeout = options.timeout || 8000;
-  const waitAfterMs = options.waitAfterMs || 300;
 
   for (const selector of selectors) {
     const locator = page.locator(selector).first();
@@ -62,14 +60,11 @@ async function clickFirst(page, selectors, label, options = {}) {
     }
     try {
       await locator.click({ timeout });
-      await waitForIdle(page);
-      if (waitAfterMs > 0) {
-        await page.waitForTimeout(waitAfterMs);
-      }
-      return { clicked: true, selector };
     } catch (error) {
-      // try fallback selector
+      continue;
     }
+    await waitForIdle(page);
+    return { clicked: true, selector };
   }
 
   if (throwOnMissing) {
@@ -89,8 +84,12 @@ async function fillRequired(page, selector, value, label) {
 }
 
 async function ensureAnalyticsLoaded(page, config) {
+  // Release notes can arrive after the initial page or a report reload.
+  const closeNotes = page.locator('.whatsNewPopover .icon-close').first();
+  await page.addLocatorHandler(closeNotes, () => closeNotes.click());
   await page.goto(config.baseUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
-  await page.waitForTimeout(1200);
+  await page.locator('#user:visible, input[name="user"]:visible, #overviewButton, #analyticsWizard').first()
+    .waitFor({state: 'attached', timeout: 30000});
 
   const hasLogin = await page.locator('#user, input[name="user"]').first().count();
   if (hasLogin) {
@@ -102,17 +101,13 @@ async function ensureAnalyticsLoaded(page, config) {
   if (!page.url().includes('/apps/analytics')) {
     await page.goto(config.baseUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
   }
-  await waitForIdle(page);
+  await page.locator('#overviewButton').waitFor({state: 'attached', timeout: 30000});
   await dismissAnalyticsOnboarding(page);
-  await waitForIdle(page);
+  await page.waitForFunction(() => typeof window.OCA?.Analytics?.headers === 'function');
 }
 
 async function dismissAnalyticsOnboarding(page) {
-  const splash = page.locator('#app-splash-screen').first();
-  const splashVisible = await splash.isVisible().catch(() => false);
-  if (splashVisible) {
-    await splash.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
-  }
+  await waitForSplashScreenHidden(page, 30000);
 
   const wizard = page.locator('#analyticsWizard').first();
   const wizardVisible = await wizard.isVisible().catch(() => false);
@@ -125,7 +120,7 @@ async function dismissAnalyticsOnboarding(page) {
     const endVisible = await wizardEnd.isVisible().catch(() => false);
     if (endVisible) {
       await wizardEnd.click();
-      await wizard.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+      await wizard.waitFor({state: 'hidden', timeout: 10000});
       return;
     }
     const nextVisible = await page.locator('#wizardNext').first().isVisible().catch(() => false);
@@ -139,16 +134,12 @@ async function dismissAnalyticsOnboarding(page) {
   const closeVisible = await page.locator('#wizardClose').first().isVisible().catch(() => false);
   if (closeVisible) {
     await page.locator('#wizardClose').first().click();
-    await wizard.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+    await wizard.waitFor({state: 'hidden', timeout: 10000});
   }
 }
 
 async function waitForSplashScreenHidden(page, timeout = 10000) {
-  const splash = page.locator('#app-splash-screen').first();
-  if (!(await splash.count().catch(() => 0))) {
-    return;
-  }
-  await splash.waitFor({ state: 'hidden', timeout }).catch(() => {});
+  await page.locator('#app-splash-screen').waitFor({state: 'hidden', timeout});
 }
 
 async function ensureNavigationSection(page, section) {
@@ -194,10 +185,6 @@ function navigationEntryLink(page, name) {
   return page.locator(`#app-navigation .app-navigation-entry > a[data-name="${name.replace(/"/g, '\\"')}"]`).first();
 }
 
-function navigationEntryMenuButton(page, name) {
-  return page.locator(`button[data-name="${name.replace(/"/g, '\\"')}"]`).first();
-}
-
 function navigationEntryMenu(page, name) {
   return page.locator(`#navigationMenu[data-name="${name.replace(/"/g, '\\"')}"]`);
 }
@@ -241,8 +228,10 @@ async function assertReportHeader(page, reportName) {
   }
 }
 
-async function openNavigationEntryMenu(page, name) {
-  const buttons = page.locator(`button[data-name="${name.replace(/"/g, '\\"')}"]`);
+async function openNavigationEntryMenu(page, name, reportId) {
+  const buttons = reportId
+    ? page.locator('#section-reports button[data-id="' + reportId + '"]')
+    : page.locator(`button[data-name="${name.replace(/"/g, '\\"')}"]`);
   await buttons.first().waitFor({ state: 'attached', timeout: 15000 });
 
   let button = buttons.filter({ visible: true }).first();
@@ -321,19 +310,14 @@ async function clickNavigationMenuAction(menu, action, label = action) {
   throw new Error(`Could not click ${label}. Selectors: ${selectors.join(', ')}`);
 }
 
-async function confirmVisibleDialogs(page, maxDialogs = 3) {
-  let confirmed = 0;
-  for (let index = 0; index < maxDialogs; index += 1) {
-    const confirmButton = page.locator('#analyticsDialogBtnGo').first();
-    const visible = await confirmButton.isVisible().catch(() => false);
-    if (!visible) {
-      break;
-    }
-    await confirmButton.click();
-    confirmed += 1;
-    await page.waitForTimeout(500);
-  }
-  return confirmed;
+async function clickAndWaitForResponse(page, button, method, path) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === method
+      && new URL(r.url()).pathname.endsWith('/apps/analytics/' + path)),
+    button.click(),
+  ]);
+  assert.ok(response.ok(), method + ' ' + path + ' returned HTTP ' + response.status());
+  return response.json();
 }
 
 async function waitForNavigationEntryState(page, name, state) {
@@ -369,15 +353,8 @@ async function waitForNavigationEntryExists(page, name) {
   );
 }
 
-async function reportExists(page, name) {
-  await ensureNavigationSection(page, 'reports');
-  const byLink = await navigationEntryLink(page, name).count().catch(() => 0);
-  const byButton = await navigationEntryMenuButton(page, name).count().catch(() => 0);
-  return byLink > 0 || byButton > 0;
-}
-
-async function renameNavigationEntry(page, currentName, nextName) {
-  const menu = await openNavigationEntryMenu(page, currentName);
+async function renameNavigationEntry(page, currentName, nextName, reportId) {
+  const menu = await openNavigationEntryMenu(page, currentName, reportId);
   await clickNavigationMenuAction(menu, 'rename', 'navigation rename');
   const input = page.locator('.navigationRenameInput').first();
   await input.waitFor({ state: 'visible', timeout: 10000 });
@@ -390,13 +367,23 @@ async function renameNavigationEntry(page, currentName, nextName) {
   await waitForNavigationEntryState(page, nextName, 'visible');
 }
 
-async function deleteNavigationEntry(page, name) {
+async function deleteNavigationEntry(page, name, reportId, datasetId) {
   const selector = `#app-navigation .app-navigation-entry > a[data-name="${name.replace(/"/g, '\\"')}"]`;
   const before = await page.locator(selector).count();
-  const menu = await openNavigationEntryMenu(page, name);
+  const menu = await openNavigationEntryMenu(page, name, reportId);
+  if (Number(await menu.getAttribute('data-id')) !== reportId) {
+    throw new Error('Deletion menu does not belong to the requested report');
+  }
   await clickNavigationMenuAction(menu, 'delete', 'navigation delete');
-  await confirmVisibleDialogs(page, 3);
-  await waitForIdle(page, 15000);
+  const confirm = page.locator('#analyticsDialogBtnGo');
+  const result = await clickAndWaitForResponse(page, confirm, 'DELETE', 'report/' + reportId);
+  if (datasetId) {
+    assert.equal(Number(result), datasetId, 'Confirmation must target the fixture dataset');
+    assert.equal(await clickAndWaitForResponse(page, confirm, 'DELETE', 'dataset/' + datasetId), 'true');
+    await page.locator('#section-datasets a[data-id="' + datasetId + '"]').waitFor({state: 'detached'});
+  } else {
+    assert.equal(result, 'true');
+  }
   await page.waitForFunction(({selector, before}) => document.querySelectorAll(selector).length < before,
     {selector, before}, {timeout: 20000});
 }
@@ -435,8 +422,11 @@ async function addReportDataRow(page, dimension1, dimension2, value) {
   await fillRequired(page, '#DataDimension1', dimension1, 'data dimension 1');
   await fillRequired(page, '#DataDimension2', dimension2, 'data dimension 2');
   await fillRequired(page, '#DataValue', value, 'data value');
-  await clickFirst(page, ['#updateDataButton'], 'update data button');
-  await waitForIdle(page, 15000);
+  const id = await page.evaluate(() => OCA.Analytics.currentDataset);
+  const row = await clickAndWaitForResponse(page, page.locator('#updateDataButton'), 'PUT', 'data/' + id);
+  assert.equal(row.error, 0, 'Sidebar data update failed');
+  assert.equal(row.insert + row.update, 1);
+  await page.locator('#updateDataButton:enabled').waitFor();
 }
 
 async function openOptionsMenuItem(page, itemId, label) {
@@ -468,12 +458,11 @@ async function saveAndReloadReport(page, reportName, options = {}) {
 
   if (clickSave) {
     const saveIcon = page.locator('#saveIcon').first();
-    await saveIcon.waitFor({ state: 'visible', timeout: saveVisibleTimeout }).catch(() => {});
-    const isVisible = await saveIcon.isVisible().catch(() => false);
-    if (isVisible) {
-      await saveIcon.click();
-      await waitForSaveComplete(page);
-    }
+    await saveIcon.waitFor({state: 'visible', timeout: saveVisibleTimeout});
+    const reportId = await page.evaluate(() => OCA.Analytics.currentReportData.options.id);
+    const saved = await clickAndWaitForResponse(page, saveIcon, 'POST', 'report/' + reportId + '/options');
+    assert.notEqual(saved, false, 'Saving report options failed');
+    await waitForSaveComplete(page);
   }
 
   await page.reload({ waitUntil: 'domcontentloaded', timeout: reloadTimeout });
@@ -547,25 +536,7 @@ async function createStoredReport(page, reportName, reportSubheader, options = {
   await fillRequired(page, '#wizardNewDimension2', dimension2, 'dimension 2');
   await clickFirst(page, ['#wizardNext'], 'wizard next from data step');
 
-  if (visualization === 'chart') {
-    await clickFirst(
-      page,
-      [
-        '#chartBar',
-        'label[for="chartBar"]',
-      ],
-      'bar visualization'
-    );
-  } else {
-    await clickFirst(
-      page,
-      [
-        '#chartBar',
-        'label[for="chartBar"]',
-      ],
-      'bar visualization'
-    );
-  }
+  await clickFirst(page, ['#chartBar', 'label[for="chartBar"]'], 'bar visualization');
 
   await clickFirst(
     page,
@@ -587,11 +558,11 @@ async function createStoredReport(page, reportName, reportSubheader, options = {
     );
   }
 
-  await clickFirst(
+  const reportId = await trackReportCreation(page, () => clickFirst(
     page,
     ['#wizardNewCreate', 'button:has-text("Create")', 'button:has-text("Erstellen")'],
     'wizard create'
-  );
+  ), {stored: true});
   await waitForIdle(page, 25000);
   const header = reportHeaderLocator(page);
   const headerVisible = await header.isVisible().catch(() => false);
@@ -602,15 +573,7 @@ async function createStoredReport(page, reportName, reportSubheader, options = {
     await openNavigationEntry(page, reportName);
   }
   await assertReportHeader(page, reportName);
-}
-
-async function openOrCreateStoredReport(page, reportName, reportSubheader, options = {}) {
-  if (await reportExists(page, reportName)) {
-    await openExistingReport(page, reportName);
-    return 'opened';
-  }
-  await createStoredReport(page, reportName, reportSubheader, options);
-  return 'created';
+  return reportId;
 }
 
 async function waitForToast(page, timeout = 15000) {
@@ -634,51 +597,15 @@ async function waitForToastAndDismiss(page, timeout = 15000) {
   await dismissToast(page).catch(() => false);
 }
 
-async function openReportAutomationTab(page, reportName) {
-  if (await reportExists(page, reportName)) {
-    const menu = await openNavigationEntryMenu(page, reportName);
-    const maintenance = menu.locator('#navigationMenuAdvanced, a:has-text("Dataset maintenance")').first();
-    if (await maintenance.count().catch(() => 0)) {
-      await maintenance.click();
-      await waitForIdle(page, 15000);
-      await clickFirst(
-        page,
-        ['#tabHeaderDataload', '#tabHeaderDataload a', 'a:has-text("Automation")', 'a:has-text("Dataload")'],
-        'automation tab'
-      );
-      await page.locator('#datasourceSelect').first().waitFor({ state: 'visible', timeout: 15000 });
-      return;
-    }
-  }
-
-  let datasetId = await page.locator('#datasetId').first().inputValue().catch(() => '');
-  if (!datasetId) {
-    datasetId = await page.evaluate(() => String(window.OCA?.Analytics?.currentReportData?.options?.dataset || '')).catch(() => '');
-  }
-  await ensureNavigationSection(page, 'datasets');
-  if (!datasetId) {
-    datasetId = await page.locator('#datasetId').first().inputValue().catch(() => '');
-  }
-  let datasetEntry = datasetId
-    ? page.locator(`#navigationDatasets a[data-id="${datasetId}"][data-item_type="dataset"]`).first()
-    : page.locator('#navigationDatasets a[data-item_type="dataset"]').filter({ hasText: reportName }).first();
-  if (!(await datasetEntry.count().catch(() => 0))) {
-    datasetEntry = page.locator('#navigationDatasets a[data-item_type="dataset"]').filter({ hasText: reportName }).first();
-  }
-  await datasetEntry.waitFor({ state: 'attached', timeout: 20000 });
-  const entryVisible = await datasetEntry.isVisible().catch(() => false);
-  if (entryVisible) {
-    await datasetEntry.click();
-  } else {
-    await datasetEntry.evaluate((node) => node.click());
-  }
-  await waitForIdle(page, 15000);
-  await clickFirst(
-    page,
-    ['#tabHeaderDataload', '#tabHeaderDataload a', 'a:has-text("Automation")', 'a:has-text("Dataload")'],
-    'automation tab'
-  );
-  await page.locator('#datasourceSelect').first().waitFor({ state: 'visible', timeout: 15000 });
+async function openReportAutomationTab(page, reportName, {reportId, datasetId}) {
+  await ensureNavigationSection(page, 'reports');
+  const menu = await openNavigationEntryMenu(page, reportName, reportId);
+  const maintenance = menu.locator('#navigationMenuAdvanced');
+  assert.equal(Number(await maintenance.getAttribute('data-dataset')), datasetId);
+  await maintenance.click();
+  await page.waitForFunction(id => Number(OCA.Analytics.currentDataset) === id, datasetId);
+  await page.locator('#tabHeaderDataload').click();
+  await page.locator('#datasourceSelect').waitFor();
 }
 
 async function selectDataloadSource(page, label) {
@@ -687,57 +614,36 @@ async function selectDataloadSource(page, label) {
   await datasource.selectOption({ label });
 }
 
-async function createDataloadEntry(page, options = {}) {
-  const { deletion = false } = options;
-  await clickFirst(
-    page,
-    deletion ? ['#createDataDeletionButton'] : ['#createDataloadButton'],
-    deletion ? 'create deletion button' : 'create dataload button'
-  );
-  await clickFirst(page, ['#dataloadList a:has-text("New")', 'a:has-text("New")'], 'new dataload entry', {
-    throwOnMissing: false,
-    waitAfterMs: 200,
-  });
-  await page.locator('#dataloadName').first().waitFor({ state: 'visible', timeout: 15000 });
+async function createDataloadEntry(page, {deletion = false} = {}) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/apps/analytics/dataload')),
+    page.locator(deletion ? '#createDataDeletionButton' : '#createDataloadButton').click(),
+  ]);
+  if (!response.ok()) throw new Error('Dataload creation failed, HTTP ' + response.status());
+  const id = Number((await response.json()).id);
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error('Expected new dataload ID');
+  await page.locator('#dataloadDetail[data-dataload-id="' + id + '"] #dataloadName').waitFor();
+  return id;
 }
 
-function dataloadEntryLink(page, name) {
-  return page.locator('#dataLoadList a, #dataDeleteList a').filter({ hasText: name }).first();
+function dataloadEntryLink(page, id) {
+  return page.locator('#dataLoadList a[data-dataload-id="' + id + '"], #dataDeleteList a[data-dataload-id="' + id + '"]');
 }
 
-async function openDataloadEntry(page, name) {
-  const entry = dataloadEntryLink(page, name);
-  await entry.waitFor({ state: 'visible', timeout: 15000 });
-  await entry.click();
-  await page.locator('#dataloadName').first().waitFor({ state: 'visible', timeout: 15000 });
+async function openDataloadEntry(page, id) {
+  await dataloadEntryLink(page, id).click();
+  await page.locator('#dataloadDetail[data-dataload-id="' + id + '"] #dataloadName').waitFor();
 }
 
-async function deleteCurrentDataloadEntry(page) {
-  await clickFirst(page, ['#dataloadDeleteButton'], 'delete dataload button');
-  await clickFirst(
-    page,
-    ['#analyticsDialogBtnGo', '.oc-dialog-buttonrow > .primary', 'button:has-text("Yes")'],
-    'confirm dataload deletion'
-  );
-  await waitForIdle(page, 15000);
-}
-
-async function deleteDataloadEntryIfExists(page, name) {
-  const entry = dataloadEntryLink(page, name);
-  const count = await entry.count().catch(() => 0);
-  if (!count) {
-    return false;
-  }
-  await openDataloadEntry(page, name);
-  await deleteCurrentDataloadEntry(page);
-  await page.waitForFunction(
-    (targetName) => !Array.from(document.querySelectorAll('#dataLoadList a, #dataDeleteList a')).some((node) =>
-      (node.textContent || '').includes(targetName)
-    ),
-    name,
-    { timeout: 15000 }
-  );
-  return true;
+async function deleteCurrentDataloadEntry(page, datasetId, id) {
+  assert.equal(await page.evaluate(() => Number(OCA.Analytics.currentDataset)), datasetId);
+  assert.equal(await page.locator('#dataloadDetail').getAttribute('data-dataload-id'), String(id));
+  await page.locator('#dataloadDeleteButton').click();
+  const result = await clickAndWaitForResponse(page, page.locator('#analyticsDialogBtnGo'), 'DELETE', 'dataload/' + id);
+  assert.equal(result, true);
+  await dataloadEntryLink(page, id).waitFor({state: 'detached'});
+  const {dataloads} = await fixtureApi(page, 'dataload?datasetId=' + datasetId);
+  assert.equal(dataloads.some(job => String(job.id) === String(id)), false);
 }
 
 async function assertSimulationData(page, expectedText) {
@@ -770,25 +676,10 @@ async function chooseLocalFile(page, fileName) {
   const homeButton = page.locator('.home-icon, .home-icon > .material-design-icon__svg').first();
   if (await homeButton.isVisible().catch(() => false)) {
     await homeButton.click();
-    await page.waitForTimeout(300);
   }
 
-  let fileRow = page.locator('.file-picker__row').filter({ hasText: fileName }).first();
-  if (!(await fileRow.count().catch(() => 0))) {
-    const analyticsFolder = page.locator('.file-picker__row .file-picker__file-name').filter({ hasText: /^Analytics$/ }).first();
-    const folderName = (await analyticsFolder.count().catch(() => 0))
-      ? analyticsFolder
-      : page.locator('.file-picker__row .file-picker__file-name').first();
-    await folderName.waitFor({ state: 'visible', timeout: 15000 });
-    await folderName.click();
-    await page.waitForTimeout(500);
-    fileRow = page.locator('.file-picker__row').filter({ hasText: fileName }).first();
-  }
-
-  if (!(await fileRow.count().catch(() => 0))) {
-    throw new Error(`Could not find local file "${fileName}" in file picker`);
-  }
-
+  const fileRow = page.locator('.file-picker__row').filter({ hasText: fileName });
+  await fileRow.waitFor({state: 'visible', timeout: 15000});
   await fileRow.locator('.file-picker__name-container, .file-picker__file-name').first().click();
   await clickFirst(
     page,
@@ -797,24 +688,9 @@ async function chooseLocalFile(page, fileName) {
   );
 }
 
-async function ensureStoredReportWithDefaultData(page, reportName, reportSubheader, options = {}) {
-  const reportAction = await openOrCreateStoredReport(page, reportName, reportSubheader, options);
-  const requiredMarkers = ['Dimension 1', 'Dimension 11', 'komma, string', 'Top N'];
-  const existingRows = await page.locator('#tableContainer tbody tr').evaluateAll((nodes) =>
-    nodes.map((node) => node.innerText.replace(/\s+/g, ' ').trim())
-  ).catch(() => []);
-  const hasSeedData = requiredMarkers.every((marker) => existingRows.some((text) => text.includes(marker)));
-
-  if (!hasSeedData) {
-    await openReportDataTab(page, reportName);
-    await addReportDataRow(page, 'Dimension 1', 'Dimension 2', '1.1');
-    await addReportDataRow(page, 'Dimension 11', 'Threshold Test', '2');
-    await addReportDataRow(page, 'komma, string', '123', '1');
-    await addReportDataRow(page, 'Top N', 'Dimension 2', '5');
-    await openExistingReport(page, reportName);
-  }
-
-  return hasSeedData ? `${reportAction}-seeded` : `${reportAction}-seeded-now`;
+async function ensureStoredReportWithDefaultData(page, reportName, reportSubheader) {
+  await createReportFixture(page, reportName, {seed: true, subheader: reportSubheader});
+  return 'created and seeded';
 }
 
 function attachPageIssueListeners(page, issues) {
@@ -834,6 +710,10 @@ function createCapture(page, config) {
     const fileName = config.artifactFlat
       ? `${sanitizeFileFragment(config.artifactPrefix)}_${safeName}.png`
       : `${safeName}.png`;
+    // Reports can finish rendering underneath the splash. Keep a stuck overlay visible in failure evidence.
+    if (name !== 'failure' && name !== 'failure_state') {
+      await waitForSplashScreenHidden(page);
+    }
     await page.screenshot({ path: path.join(dir, fileName), fullPage: true });
   };
 }
@@ -844,18 +724,15 @@ module.exports = {
   buildUniqueName,
   waitForIdle,
   clickFirst,
-  confirmVisibleDialogs,
   createStoredReport,
   createDataloadEntry,
   ensureStoredReportWithDefaultData,
-  openOrCreateStoredReport,
   chooseLocalFile,
   closeAnalyticsDialog,
   assertSimulationData,
   dismissToast,
   dismissAnalyticsOnboarding,
   deleteCurrentDataloadEntry,
-  deleteDataloadEntryIfExists,
   waitForSplashScreenHidden,
   fillRequired,
   ensureAnalyticsLoaded,
@@ -874,7 +751,6 @@ module.exports = {
   openReportAutomationTab,
   openReportDataTab,
   openDataloadEntry,
-  reportExists,
   renameNavigationEntry,
   saveAndReloadReport,
   selectDataloadSource,

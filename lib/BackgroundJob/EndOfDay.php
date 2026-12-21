@@ -25,18 +25,18 @@ class EndOfDay extends TimedJob
     )
     {
         parent::__construct($time);
-        $this->setInterval(60 * 10); // Check every 10 minutes to ensure it hits the 15 min window once
+        $this->setInterval(60 * 10);
         $this->logger = $logger;
         $this->DataloadService = $DataloadService;
     }
 
     public function run($arguments)
     {
-        $currentTime = new \DateTime(); // Current time
-        $endOfDay = new \DateTime('today 23:59:59'); // End of the day
-        $startOfLast15Minutes = (clone $endOfDay)->modify('-15 minutes'); // Start of last 15 minutes of the day
+        $now = $this->time->now()->getTimestamp();
+        $windowStart = strtotime('today 23:45', $now);
 
-        if ($currentTime >= $startOfLast15Minutes && $currentTime <= $endOfDay) {
+        // A second poll in the same 15-minute window must not load the data twice.
+        if ($now >= $windowStart && $this->getLastRun() < $windowStart) {
             $this->logger->debug('Analytics Dataload - End of day');
             $this->DataloadService->executeBySchedule('e');
         }

@@ -5,13 +5,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const {closeScenario, createReportFixture} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
   clickFirst,
-  createStoredReport,
-  openExistingReport,
   ensureAnalyticsLoaded,
   attachPageIssueListeners,
   createCapture,
@@ -22,7 +21,7 @@ const config = buildScenarioConfig('30');
 const reportName = buildUniqueName('Playwright Chart Modal', process.env.REPORT_NAME);
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -35,17 +34,7 @@ const reportName = buildUniqueName('Playwright Chart Modal', process.env.REPORT_
     await ensureAnalyticsLoaded(page, config);
     await waitForIdle(page, 15000);
 
-    if (process.env.REPORT_NAME) {
-      steps.push('open shared report');
-      await openExistingReport(page, reportName);
-    } else {
-      steps.push('create chart report');
-      await createStoredReport(page, reportName, 'Chart modal regression', {
-        dimension1: 'Series',
-        dimension2: 'Period',
-        visualization: 'chart',
-      });
-    }
+    await createReportFixture(page, reportName, {seed: true});
 
     steps.push('open chart options modal');
     await clickFirst(page, ['#optionsMenuIcon'], 'options menu');
@@ -133,7 +122,7 @@ const reportName = buildUniqueName('Playwright Chart Modal', process.env.REPORT_
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -158,6 +147,6 @@ const reportName = buildUniqueName('Playwright Chart Modal', process.env.REPORT_
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

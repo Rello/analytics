@@ -84,10 +84,15 @@ class PanoramaServiceReadTest extends TestCase {
 		$this->assertArrayNotHasKey('password', $result);
 	}
 
-	public function testReadReturnsEmptyWhenNotAvailable(): void {
-		$this->panoramaMapper->method('readOwn')->willReturn([]);
-		$this->shareService->method('getSharedPanorama')->willReturn([]);
+	public static function missingPanoramas(): iterable {
+		yield 'mapper returns false' => [false];
+		yield 'mapper returns empty array' => [[]];
+	}
 
-		$this->assertSame([], $this->buildService()->read(42));
+	/** @dataProvider missingPanoramas */
+	public function testReadPreservesMissingResultWithoutPermissions(array|false $missing): void {
+		$this->panoramaMapper->expects($this->once())->method('readOwn')->with(42)->willReturn($missing);
+		$this->shareService->expects($this->once())->method('getSharedPanorama')->with(42)->willReturn([]);
+		$this->assertSame($missing, $this->buildService()->read(42));
 	}
 }

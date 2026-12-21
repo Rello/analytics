@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 const {buildScenarioConfig, ensureAnalyticsLoaded} = require('./common');
-const config = buildScenarioConfig('table-picker');
+const config = buildScenarioConfig('40');
 (async () => {
-    const browser = await chromium.launch({headless: config.headless});
+    const browser = await launchBrowser();
     try {
         const page = await browser.newPage({viewport: config.viewport});
         await ensureAnalyticsLoaded(page, config);
@@ -62,6 +62,7 @@ const config = buildScenarioConfig('table-picker');
         await tree.getByLabel('Shared view', {exact:true}).check();
         await page.locator('#analyticsDialogBtnGo').click();
         assert.equal(await input.inputValue(), '99:1');
+        await assertNoPageErrors(page);
         console.log('PASS: 50 tables, collapsed views, saved selection, cancel, keyboard, entire table and shared view');
     } finally {
         await browser.close();

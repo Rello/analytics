@@ -5,36 +5,49 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const {createReportFixture, closeScenario} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
-  clickFirst,
-  createStoredReport,
-  openExistingReport,
+  saveAndReloadReport,
   ensureAnalyticsLoaded,
   attachPageIssueListeners,
   createCapture,
   openReportBasicSettings,
   fillRequired,
-  waitForIdle,
 } = require('./common');
 
 const config = buildScenarioConfig('16');
-const reportName = buildUniqueName('Playwright Report Options', process.env.REPORT_NAME);
+const reportName = buildUniqueName('Playwright Report Options');
 const chartOptions = '{"scales": {"x": {"time": {"unit" : "month"}}}}';
 const dataOptions = '{"0": {"type":"line"}}';
 
-async function chartVisible(page) {
-  return page.locator('#chartContainer').first().isVisible().catch(() => false);
+async function openVisualizationSettings(page) {
+  await openReportBasicSettings(page, reportName);
+  const editor = page.locator('#sidebarReportChartOptions');
+  if (!await editor.isVisible()) {
+    await page.locator('#reportVisualizationSectionHeaderH3').click();
+    await editor.waitFor({state: 'visible'});
+  }
 }
 
-async function tableVisible(page) {
-  return page.locator('#tableContainer').first().isVisible().catch(() => false);
+async function updateAndReload(page, reportId) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'PUT'
+      && r.url().endsWith('/apps/analytics/report/' + reportId)),
+    page.locator('#sidebarReportUpdateButton').click(),
+  ]);
+  assert.equal(response.status(), 200);
+  assert.equal(await response.json(), true);
+  await saveAndReloadReport(page, reportName, {clickSave: false});
+  await page.waitForFunction(id => Number(OCA.Analytics.currentReportData?.options?.id) === id
+    && !OCA.Analytics.currentXhrRequest, reportId);
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -46,85 +59,61 @@ async function tableVisible(page) {
     steps.push('open analytics');
     await ensureAnalyticsLoaded(page, config);
 
-    if (process.env.REPORT_NAME) {
-      steps.push('open shared report');
-      await openExistingReport(page, reportName);
-    } else {
-      steps.push('create report');
-      await createStoredReport(page, reportName, 'Sidebar report options regression');
-    }
+    const {reportId} = await createReportFixture(page, reportName, {seed: true});
+    await openVisualizationSettings(page);
+    const chart = page.locator('#sidebarReportChartOptions');
+    const data = page.locator('#sidebarReportDataOptions');
+    const visualization = page.locator('#sidebarReportVisualization');
 
-    steps.push('open visualization settings');
-    await openReportBasicSettings(page, reportName);
-    await page.locator('#reportVisualizationSectionHeader').click({ position: { x: 8, y: 8 } });
-    await page.locator('#sidebarReportChartOptions').waitFor({ state: 'visible', timeout: 15000 });
-
-    steps.push('save custom chart and data options');
+    steps.push('persist custom chart and data options');
     await fillRequired(page, '#sidebarReportChartOptions', chartOptions, 'sidebar report chart options');
     await fillRequired(page, '#sidebarReportDataOptions', dataOptions, 'sidebar report data options');
-    await clickFirst(page, ['#sidebarReportUpdateButton'], 'sidebar report update');
-    await waitForIdle(page, 15000);
+    await updateAndReload(page, reportId);
+    await openVisualizationSettings(page);
+    assert.deepEqual(JSON.parse(await chart.inputValue()), JSON.parse(chartOptions));
+    assert.deepEqual(JSON.parse(await data.inputValue()), JSON.parse(dataOptions));
 
-    const toastCount = await page.locator('.toastify').count().catch(() => 0);
-    if (toastCount !== 0) {
-      throw new Error('Unexpected toast notification after saving report options');
-    }
+    steps.push('reject invalid chart options before writing');
+    const writes = [];
+    page.on('request', request => {
+      if (request.method() === 'PUT' && request.url().endsWith('/apps/analytics/report/' + reportId)) {
+        writes.push(request.url());
+      }
+    });
+    await chart.fill('{');
+    await page.locator('#sidebarReportUpdateButton').click();
+    await page.getByText('Incorrect chart options', {exact: true}).waitFor();
+    assert.deepEqual(writes, []);
+    assert.deepEqual(JSON.parse(await data.inputValue()), JSON.parse(dataOptions));
 
-    const storedChartOptions = await page.locator('#sidebarReportChartOptions').inputValue();
-    const storedDataOptions = await page.locator('#sidebarReportDataOptions').inputValue();
-    if (storedChartOptions !== chartOptions) {
-      throw new Error(`Chart options were not preserved after update: "${storedChartOptions}"`);
-    }
-    if (storedDataOptions !== dataOptions) {
-      throw new Error(`Data options were not preserved after update: "${storedDataOptions}"`);
-    }
-
-    steps.push('clear custom chart and data options');
-    await fillRequired(page, '#sidebarReportChartOptions', '', 'clear sidebar report chart options');
-    await fillRequired(page, '#sidebarReportDataOptions', '', 'clear sidebar report data options');
-    await clickFirst(page, ['#sidebarReportUpdateButton'], 'sidebar report update after clear');
-    await waitForIdle(page, 15000);
-
-    const chartOptionsAfterClear = await page.locator('#sidebarReportChartOptions').inputValue();
-    const dataOptionsAfterClear = await page.locator('#sidebarReportDataOptions').inputValue();
-    if (chartOptionsAfterClear !== '') {
-      throw new Error(`Chart options were not cleared: "${chartOptionsAfterClear}"`);
-    }
-    if (dataOptionsAfterClear !== '') {
-      throw new Error(`Data options were not cleared: "${dataOptionsAfterClear}"`);
-    }
+    steps.push('clear both custom settings and check the reloaded sidebar');
+    await chart.fill('');
+    await data.fill('');
+    await updateAndReload(page, reportId);
+    assert.equal(writes.length, 1);
+    await openVisualizationSettings(page);
+    assert.equal(await chart.inputValue(), '');
+    assert.equal(await data.inputValue(), '');
 
     steps.push('switch visualization to table only');
-    await page.locator('#sidebarReportVisualization').selectOption({ label: 'Table' });
-    await clickFirst(page, ['#sidebarReportUpdateButton'], 'sidebar report update table only');
-    await waitForIdle(page, 15000);
-
-    if (!(await tableVisible(page))) {
-      throw new Error('Expected table to stay visible in table-only mode');
-    }
-    if (await chartVisible(page)) {
-      throw new Error('Expected chart to be hidden in table-only mode');
-    }
+    await visualization.selectOption({label: 'Table'});
+    await updateAndReload(page, reportId);
+    await page.locator('#tableContainer').waitFor({state: 'visible'});
+    assert.equal(await page.locator('#chartContainer').isVisible(), false);
 
     steps.push('restore chart and table visualization');
-    await openReportBasicSettings(page, reportName);
-    await clickFirst(page, ['#reportVisualizationSectionHeaderH3'], 'visualization section restore');
-    await page.locator('#sidebarReportVisualization').selectOption({ label: 'Chart & Table' });
-    await clickFirst(page, ['#sidebarReportUpdateButton'], 'sidebar report update restore chart and table');
-    await waitForIdle(page, 15000);
-
-    if (!(await tableVisible(page))) {
-      throw new Error('Expected table to be visible again after restoring chart and table mode');
-    }
-    if (!(await chartVisible(page))) {
-      throw new Error('Expected chart to be visible again after restoring chart and table mode');
-    }
+    await openVisualizationSettings(page);
+    assert.equal(await visualization.inputValue(), 'table');
+    await visualization.selectOption({label: 'Chart & Table'});
+    await updateAndReload(page, reportId);
+    await page.locator('#tableContainer').waitFor({state: 'visible'});
+    await page.locator('#chartContainer').waitFor({state: 'visible'});
 
     await capture('report_options');
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -149,6 +138,6 @@ async function tableVisible(page) {
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

@@ -10,6 +10,8 @@ declare(strict_types=1);
 
 namespace OCA\Analytics\UserMigration;
 
+use OCA\Analytics\Service\PanoramaFilterService;
+use OCA\Analytics\Storage\FlexibleValueNormalizer;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -19,7 +21,6 @@ use OCP\UserMigration\IExportDestination;
 use OCP\UserMigration\IImportSource;
 use OCP\UserMigration\IMigrator;
 use OCP\UserMigration\UserMigrationException;
-use OCA\Analytics\Storage\FlexibleValueNormalizer;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class AnalyticsMigrator implements IMigrator {
@@ -83,12 +84,12 @@ class AnalyticsMigrator implements IMigrator {
 		$this->db->beginTransaction();
 		try {
 			$datasetMap = $this->importDatasets($uid, $payload['datasets'] ?? []);
-			$columnMaps = $this->importFlexibleStorage($payload, $datasetMap);
+			[$columnMaps, $dimensionMaps] = $this->importFlexibleStorage($payload, $datasetMap);
 			$reportMap = $this->importReports($uid, $payload['reports'] ?? [], $datasetMap, $columnMaps);
-			$this->importDataloads($uid, $payload['dataloads'] ?? [], $datasetMap, $columnMaps);
+			$this->importDataloads($uid, $payload['dataloads'] ?? [], $datasetMap, $columnMaps, $dimensionMaps);
 			$this->importFacts($uid, $payload['facts'] ?? [], $datasetMap);
 			$this->importThresholds($uid, $payload['thresholds'] ?? [], $reportMap, $reportDatasetMap, $columnMaps);
-			$this->importPanoramas($uid, $payload['panoramas'] ?? [], $reportMap);
+			$this->importPanoramas($uid, $payload['panoramas'] ?? [], $reportMap, $reportDatasetMap, $dimensionMaps);
 			$this->db->commit();
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
@@ -269,9 +270,11 @@ class AnalyticsMigrator implements IMigrator {
 	/**
 	 * @param list<array<string,mixed>> $rows
 	 * @param array<int,int> $datasetMap
+	 * @param array<int,array<string,string>> $columnMaps
+	 * @param array<int,array<string,string>> $dimensionMaps
 	 * @throws Exception
 	 */
-	private function importDataloads(string $uid, array $rows, array $datasetMap, array $columnMaps = []): void {
+	private function importDataloads(string $uid, array $rows, array $datasetMap, array $columnMaps, array $dimensionMaps): void {
 		foreach ($rows as $row) {
 			$oldDataset = isset($row['dataset']) ? (int)$row['dataset'] : 0;
 			$newDataset = $datasetMap[$oldDataset] ?? null;
@@ -279,12 +282,26 @@ class AnalyticsMigrator implements IMigrator {
 				continue;
 			}
 
+			$datasource = (int)($row['datasource'] ?? 0);
+			$option = $row['option'] ?? '{}';
+			if ($datasource === 0) {
+				// Only deletion jobs use a target column here. Filter values may also contain literal column IDs.
+				$filter = json_decode($option);
+				if (is_string($filter->filterDimension ?? null)) {
+					$dimension = $this->remapFilterDimension($filter->filterDimension, $dimensionMaps[$oldDataset] ?? []);
+					if ($dimension !== $filter->filterDimension) {
+						$filter->filterDimension = $dimension;
+						$option = json_encode($filter, JSON_THROW_ON_ERROR);
+					}
+				}
+			}
+
 			$this->insertAndReturnId('analytics_dataload', [
 				'user_id' => $uid,
 				'name' => $row['name'] ?? '',
 				'dataset' => $newDataset,
-				'datasource' => isset($row['datasource']) ? (int)$row['datasource'] : 0,
-				'option' => $row['option'] ?? '{}',
+				'datasource' => $datasource,
+				'option' => $option,
 				'schedule' => $row['schedule'] ?? null,
 				'storage_mapping' => $this->remapReferenceJson($row['storage_mapping'] ?? null, $columnMaps[$oldDataset] ?? []),
 			]);
@@ -294,10 +311,11 @@ class AnalyticsMigrator implements IMigrator {
 	/**
 	 * @param array<string,mixed> $payload
 	 * @param array<int,int> $datasetMap
-	 * @return array<int,array<string,string>> old dataset id to old/new column references
+	 * @return array{array<int,array<string,string>>,array<int,array<string,string>>} All columns and filterable dimensions by old dataset ID
 	 */
 	private function importFlexibleStorage(array $payload, array $datasetMap): array {
 		$columnMaps = [];
+		$dimensionMaps = [];
 		$columnIdMap = [];
 		$recordIdMap = [];
 		$newColumnsByOldId = [];
@@ -331,6 +349,7 @@ class AnalyticsMigrator implements IMigrator {
 			];
 			if (($row['column_role'] ?? 'measure') === 'dimension') {
 				$dimensionColumnIdsByDataset[$oldDataset][] = $oldId;
+				$dimensionMaps[$oldDataset]['c_' . $oldId] = 'c_' . $newId;
 			}
 			$columnMaps[$oldDataset]['c_' . $oldId] = 'c_' . $newId;
 		}
@@ -399,7 +418,7 @@ class AnalyticsMigrator implements IMigrator {
 			}
 		}
 
-		return $columnMaps;
+		return [$columnMaps, $dimensionMaps];
 	}
 
 	/**
@@ -470,9 +489,11 @@ class AnalyticsMigrator implements IMigrator {
 	/**
 	 * @param list<array<string,mixed>> $rows
 	 * @param array<int,int> $reportMap
+	 * @param array<int,int> $reportDatasetMap
+	 * @param array<int,array<string,string>> $dimensionMaps
 	 * @throws Exception
 	 */
-	private function importPanoramas(string $uid, array $rows, array $reportMap): void {
+	private function importPanoramas(string $uid, array $rows, array $reportMap, array $reportDatasetMap, array $dimensionMaps): void {
 		$idMap = [];
 
 		foreach ($rows as $row) {
@@ -481,14 +502,31 @@ class AnalyticsMigrator implements IMigrator {
 			}
 
 			$oldId = (int)$row['id'];
-			$pages = $this->remapPanoramaPages((string)($row['pages'] ?? '[]'), $reportMap);
+			$pages = json_decode((string)($row['pages'] ?? '[]'), true);
+			$pages = is_array($pages) ? $pages : [];
+			$filters = $row['filters'] ?? null;
+			if ($filters !== null && $filters !== '') {
+				// Validate against the original tiles before replacing report and dataset-scoped column IDs.
+				$filters = PanoramaFilterService::normalize($filters, $pages);
+				foreach ($filters as &$filter) {
+					foreach ($filter['mappings'] as &$mapping) {
+						$reportId = $mapping['reportId'];
+						$mapping['reportId'] = $reportMap[$reportId] ?? throw new \InvalidArgumentException('Unknown panorama filter report');
+						$dimensions = $dimensionMaps[$reportDatasetMap[$reportId] ?? 0] ?? [];
+						$mapping['dimension'] = $this->remapFilterDimension($mapping['dimension'], $dimensions);
+					}
+					unset($mapping);
+				}
+				unset($filter);
+			}
 
 			$newId = $this->insertAndReturnId('analytics_panorama', [
 				'user_id' => $uid,
 				'name' => $row['name'] ?? '',
 				'type' => isset($row['type']) ? (int)$row['type'] : 0,
 				'parent' => 0,
-				'pages' => $pages,
+				'pages' => $this->remapPanoramaPages($pages, $reportMap),
+				'filters' => is_array($filters) ? json_encode($filters, JSON_THROW_ON_ERROR) : null,
 			]);
 			$idMap[$oldId] = $newId;
 		}
@@ -508,12 +546,7 @@ class AnalyticsMigrator implements IMigrator {
 	/**
 	 * @param array<int,int> $reportMap
 	 */
-	private function remapPanoramaPages(string $pagesJson, array $reportMap): string {
-		$pages = json_decode($pagesJson, true);
-		if (!is_array($pages)) {
-			return '[]';
-		}
-
+	private function remapPanoramaPages(array $pages, array $reportMap): string {
 		foreach ($pages as &$page) {
 			if (!isset($page['reports']) || !is_array($page['reports'])) {
 				continue;
@@ -540,6 +573,14 @@ class AnalyticsMigrator implements IMigrator {
 
 		$encoded = json_encode($pages);
 		return is_string($encoded) ? $encoded : '[]';
+	}
+
+	/** @param array<string,string> $dimensionMap */
+	private function remapFilterDimension(string $dimension, array $dimensionMap): string {
+		if (!preg_match('/^c_[1-9][0-9]*$/D', $dimension)) {
+			return $dimension;
+		}
+		return $dimensionMap[$dimension] ?? throw new \InvalidArgumentException('Unknown filter dimension ' . $dimension);
 	}
 
 	/** @param array<string,string> $columnMap */

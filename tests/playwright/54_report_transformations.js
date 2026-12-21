@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+const {closeScenario} = require('./fixtures/reports');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
@@ -20,9 +21,7 @@ const config = buildScenarioConfig('54');
 const reportName = buildUniqueName('Playwright Transformations', process.env.REPORT_NAME);
 
 (async () => {
-  const browser = await chromium.launch({headless: config.headless,
-    args: new URL(config.baseUrl).hostname === 'localhost' ? ['--host-resolver-rules=MAP localhost host.docker.internal'] : [],
-  });
+  const browser = await launchBrowser();
   const page = await browser.newPage({viewport: config.viewport});
   const issues = [];
   const capture = createCapture(page, config);
@@ -232,6 +231,6 @@ const reportName = buildUniqueName('Playwright Transformations', process.env.REP
     console.log(JSON.stringify({scriptId: config.scriptId, status: 'FAIL', reportName, error: error.stack || error.message, issues}));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

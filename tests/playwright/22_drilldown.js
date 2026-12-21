@@ -5,7 +5,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const {closeScenario} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
@@ -22,7 +23,7 @@ const config = buildScenarioConfig('22');
 const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_NAME);
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -81,7 +82,7 @@ const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_N
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -106,6 +107,6 @@ const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_N
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

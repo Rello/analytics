@@ -6,48 +6,45 @@
 
 declare(strict_types=1);
 
+use OCA\Analytics\Db\DatasetMapper;
 use OCA\Analytics\Db\FlexibleStorageMapper;
+use OCA\Analytics\Db\ReportMapper;
+use OCA\Analytics\Db\StorageMapper;
+use OCA\Analytics\Exception\FlexibleStorageException;
+use OCA\Analytics\Service\FlexibleStorageService;
+use OCA\Analytics\Service\ThresholdService;
+use OCA\Analytics\Storage\DatasetStorageResolver;
 use OCA\Analytics\Storage\FlexibleValueNormalizer;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
+use Psr\Log\NullLogger;
 
-$nextcloudRoot = getenv('NEXTCLOUD_ROOT');
-if (!is_string($nextcloudRoot) || $nextcloudRoot === '') {
-	$nextcloudRoot = dirname(__DIR__, 4);
-}
+$nextcloudRoot = getenv('NEXTCLOUD_ROOT') ?: (is_file(dirname(__DIR__, 4) . '/lib/base.php') ? dirname(__DIR__, 4) : '/var/www/html');
 require_once $nextcloudRoot . '/lib/base.php';
+set_exception_handler(static function (Throwable $e): void {
+	fwrite(STDERR, (string)$e . PHP_EOL);
+	exit(1);
+});
 
 $db = \OC::$server->get(IDBConnection::class);
+$owner = 'analytics-storage-' . bin2hex(random_bytes(6));
+$l10n = \OC::$server->getL10N('analytics');
+$logger = new NullLogger();
+$datasets = new DatasetMapper($owner, $l10n, $db, $logger);
+$legacy = new StorageMapper($owner, $l10n, $db, $logger);
 $mapper = new FlexibleStorageMapper($db);
 $normalizer = new FlexibleValueNormalizer();
 $datasetId = 0;
 
-$countRows = static function (IDBConnection $connection, string $table, string $column = '', ?int $value = null): int {
+$countRows = static function (IDBConnection $connection, string $table, string $column, int $value): int {
 	$query = $connection->getQueryBuilder();
 	$query->selectAlias($query->func()->count('*'), 'count')->from($table);
-	if ($column !== '' && $value !== null) {
-		$query->where($query->expr()->eq($column, $query->createNamedParameter($value, IQueryBuilder::PARAM_INT)));
-	}
+	$query->where($query->expr()->eq($column, $query->createNamedParameter($value, IQueryBuilder::PARAM_INT)));
 	return (int)$query->executeQuery()->fetchOne();
 };
 
-$factsBefore = $countRows($db, 'analytics_facts');
-
 try {
-	$query = $db->getQueryBuilder();
-	$query->insert('analytics_dataset')->values([
-		'user_id' => $query->createNamedParameter('admin'),
-		'name' => $query->createNamedParameter('Flexible DB integration test'),
-		'dimension1' => $query->createNamedParameter(''),
-		'dimension2' => $query->createNamedParameter(''),
-		'value' => $query->createNamedParameter(''),
-		'type' => $query->createNamedParameter(2, IQueryBuilder::PARAM_INT),
-		'ai_index' => $query->createNamedParameter(0, IQueryBuilder::PARAM_INT),
-		'storage_mode' => $query->createNamedParameter('flexible_shared'),
-		'schema_version' => $query->createNamedParameter(1, IQueryBuilder::PARAM_INT),
-	]);
-	$query->executeStatement();
-	$datasetId = (int)$query->getLastInsertId();
+	$datasetId = $datasets->createFlexible('Flexible DB integration test');
 
 	$columns = [];
 	foreach ([
@@ -60,8 +57,9 @@ try {
 	}
 
 	foreach ([
-		['2026-09-01', 'Germany', '10', '3'],
+		['2026-09-01', 'Germany', '11', '3'],
 		['2026-09-02', 'Germany', '2', '2'],
+		['2026-09-03', 'Germany', '2', '4'],
 	] as $rowIndex => $row) {
 		$values = [];
 		foreach ($columns as $columnIndex => $column) {
@@ -86,14 +84,14 @@ try {
 		$value = (string)$value;
 		return str_contains($value, '.') ? (rtrim(rtrim($value, '0'), '.') ?: '0') : $value;
 	};
-	if ($canonical($rows[0][$columns[2]['ref']]) !== '12' || $canonical($rows[0][$columns[3]['ref']]) !== '5') {
+	if ($canonical($rows[0][$columns[2]['ref']]) !== '15' || $canonical($rows[0][$columns[3]['ref']]) !== '9') {
 		throw new RuntimeException('Flexible multi-measure aggregates were multiplied or changed precision');
 	}
 	foreach ([
-		'avg' => '6',
+		'avg' => '5',
 		'min' => '2',
-		'max' => '10',
-		'count' => '2',
+		'max' => '11',
+		'count' => '3',
 		'count_distinct' => '2',
 	] as $aggregation => $expected) {
 		$aggregateRows = $mapper->query($datasetId, [
@@ -103,20 +101,111 @@ try {
 			throw new RuntimeException('Flexible ' . $aggregation . ' query returned an unexpected result');
 		}
 	}
-	if ($countRows($db, 'analytics_flex_records', 'dataset_id', $datasetId) !== 2 || $countRows($db, 'analytics_flex_values', 'dataset_id', $datasetId) !== 8) {
+	if ($countRows($db, 'analytics_flex_records', 'dataset_id', $datasetId) !== 3 || $countRows($db, 'analytics_flex_values', 'dataset_id', $datasetId) !== 12) {
 		throw new RuntimeException('Flexible records were not stored exclusively in the shared tables');
 	}
-	if ($countRows($db, 'analytics_facts') !== $factsBefore) {
+	if ($countRows($db, 'analytics_facts', 'dataset', $datasetId) !== 0) {
 		throw new RuntimeException('Flexible writes changed legacy analytics_facts rows');
 	}
 
-	echo "Flexible storage database integration check passed\n";
+	// Exercise the real transaction, including deletion and the first write of the second record.
+	$replacementMapper = new class($db) extends FlexibleStorageMapper {
+		public int $deleted = 0;
+		public int $writes = 0;
+		public ?RuntimeException $failure = null;
+		public function deleteRecords(int $datasetId): int {
+			$this->deleted = parent::deleteRecords($datasetId);
+			return $this->deleted;
+		}
+		public function writeValue(int $datasetId, int $recordId, int $columnId, ?array $value): void {
+			parent::writeValue($datasetId, $recordId, $columnId, $value);
+			if (++$this->writes === 5 && $this->failure !== null) {
+				throw $this->failure;
+			}
+		}
+	};
+	$reports = new class($db) extends ReportMapper {
+		public array $versions = [];
+		public function __construct(private IDBConnection $connection) {}
+		public function increaseVersionByDataset(int $datasetId): bool {
+			$this->versions[] = ['dataset' => $datasetId, 'inTransaction' => $this->connection->inTransaction()];
+			return true;
+		}
+	};
+	$thresholds = new class($db) extends ThresholdService {
+		public array $batches = [];
+		public function __construct(private IDBConnection $connection) {}
+		public function validateFlexibleRecords(int $datasetId, array $records): void {
+			$this->batches[] = ['dataset' => $datasetId, 'count' => count($records), 'inTransaction' => $this->connection->inTransaction()];
+		}
+	};
+	$service = new FlexibleStorageService(
+		$datasets, $replacementMapper, $reports, new DatasetStorageResolver($datasets, $legacy, $replacementMapper),
+		$normalizer, $thresholds, $logger,
+	);
+	$header = array_column($columns, 'name');
+	$mapping = ['schemaVersion' => 1, 'sourceHeader' => $header, 'columns' => []];
+	$allColumns = [];
+	foreach ($columns as $index => $column) {
+		$mapping['columns'][] = ['column' => $column['ref'], 'sourceIndex' => $index];
+		$allColumns[] = ['column' => $column, 'aggregation' => ''];
+	}
+	$readRecords = static fn (): array => $mapper->query($datasetId, $allColumns, [], [], false, 0, 0);
+	$original = $readRecords();
+	$replacement = [
+		['2026-10-01', 'France', '21', '5'],
+		['2026-10-02', 'France', '22', '8'],
+	];
+	$assertUnchanged = static function () use ($db, $readRecords, $original, $reports, $thresholds, $countRows, $datasetId): void {
+		if ($db->inTransaction() || count($original) !== 3 || $readRecords() !== $original
+			|| $countRows($db, 'analytics_flex_values', 'dataset_id', $datasetId) !== 12) {
+			throw new RuntimeException('Rejected replacement did not preserve the original record IDs and values');
+		}
+		if ($reports->versions !== [] || $thresholds->batches !== []) {
+			throw new RuntimeException('Rejected replacement triggered version updates or threshold evaluation');
+		}
+	};
+
+	try {
+		$service->executeMappedLoad($datasetId, $mapping, ['Date', 'Region', 'Cost', 'Revenue'], $replacement, true);
+		throw new RuntimeException('Reordered source header was accepted');
+	} catch (FlexibleStorageException $e) {
+		if ($e->getErrorCode() !== 'source_header_changed' || $replacementMapper->deleted !== 0 || $replacementMapper->writes !== 0) {
+			throw $e;
+		}
+	}
+	$assertUnchanged();
+
+	$replacementMapper->failure = new RuntimeException('Injected interruption during replacement');
+	try {
+		$service->executeMappedLoad($datasetId, $mapping, $header, $replacement, true);
+		throw new RuntimeException('Failed replacement was reported as successful');
+	} catch (FlexibleStorageException $e) {
+		if ($e->getErrorCode() !== 'record_write_failed' || $e->getPrevious() !== $replacementMapper->failure
+			|| $replacementMapper->deleted !== 3 || $replacementMapper->writes !== 5) {
+			throw $e;
+		}
+	}
+	$assertUnchanged();
+
+	$replacementMapper->failure = null;
+	$result = $service->executeMappedLoad($datasetId, $mapping, $header, $replacement, true);
+	$stored = $readRecords();
+	if ($result['error'] !== 0 || $result['delete'] !== 3 || $result['insert'] !== 2 || count($stored) !== 2
+		|| array_map($canonical, array_column($stored, $columns[2]['ref'])) !== ['21', '22']
+		|| $reports->versions !== [['dataset' => $datasetId, 'inTransaction' => false]]
+		|| $thresholds->batches !== [['dataset' => $datasetId, 'count' => 2, 'inTransaction' => false]]) {
+		throw new RuntimeException('Valid replacement did not store and publish both rows exactly once');
+	}
+
 } finally {
+	if ($db->inTransaction()) {
+		$db->rollBack();
+	}
 	if ($datasetId > 0) {
 		$mapper->deleteDataset($datasetId);
-		$query = $db->getQueryBuilder();
-		$query->delete('analytics_dataset')
-			->where($query->expr()->eq('id', $query->createNamedParameter($datasetId, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
+		$datasets->delete($datasetId);
 	}
 }
+
+echo "Flexible storage database integration check passed\n";

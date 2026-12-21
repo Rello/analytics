@@ -7,10 +7,10 @@
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium} = require('playwright');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 
 (async () => {
-    const browser = await chromium.launch({headless: true});
+    const browser = await launchBrowser();
     try {
         const page = await browser.newPage();
         await page.evaluate(() => {
@@ -101,6 +101,7 @@ const {chromium} = require('playwright');
             assert.ok(content.y > subtitle.y, 'report content must start below the subtitle');
             assert.ok(content.y + content.height < footer.y, 'report content must end above branding');
         }
+        await assertNoPageErrors(page);
         console.log(JSON.stringify({scriptId: '53', status: 'PASS'}));
     } finally {
         await browser.close();

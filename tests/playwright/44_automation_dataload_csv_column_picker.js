@@ -5,7 +5,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const {launchBrowser} = require('./browser');
+const { createReportFixture, closeScenario } = require('./fixtures/reports');
+const { uploadFileFixture, deleteFileFixture } = require('./fixtures/files');
 const {
   assertSimulationData,
   attachPageIssueListeners,
@@ -16,9 +20,8 @@ const {
   closeAnalyticsDialog,
   createCapture,
   createDataloadEntry,
-  deleteDataloadEntryIfExists,
+  deleteCurrentDataloadEntry,
   ensureAnalyticsLoaded,
-  ensureStoredReportWithDefaultData,
   fillRequired,
   openReportAutomationTab,
   openDataloadEntry,
@@ -28,15 +31,17 @@ const {
 
 const config = buildScenarioConfig('44');
 const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_NAME);
-const dataloadName = 'Test Dataload';
+const dataloadName = 'Test Dataload ' + randomUUID();
+const fileName = 'analytics-' + randomUUID() + '.csv';
 const customColumnValues = ['Solar', 'Manual month'];
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
   const capture = createCapture(page, config);
+  let uploaded;
 
   attachPageIssueListeners(page, issues);
 
@@ -45,19 +50,23 @@ const customColumnValues = ['Solar', 'Manual month'];
     await ensureAnalyticsLoaded(page, config);
 
     steps.push('prepare stored dataset report');
-    await ensureStoredReportWithDefaultData(page, reportName, 'Automation datasource regression');
+    const {reportId, datasetId} = await createReportFixture(page, reportName, {seed: true});
+
+    steps.push('upload private CSV fixture');
+    uploaded = await uploadFileFixture(page, fileName, 'Date,Value\n2022-09-06,10\n2022-09-07,20', 'text/csv');
 
     steps.push('open automation tab');
-    await openReportAutomationTab(page, reportName);
-    await deleteDataloadEntryIfExists(page, dataloadName);
+    await openReportAutomationTab(page, reportName, {reportId, datasetId});
 
     steps.push('create local csv dataload');
+    // The final list replaces the built-in options when registered providers arrive.
+    await page.waitForFunction(() => OCA.Analytics.Datasource.registeredDatasourceLoading === false);
     await selectDataloadSource(page, 'Local: csv');
-    await createDataloadEntry(page);
+    const dataloadId = String(await createDataloadEntry(page));
     await fillRequired(page, '#dataloadName', dataloadName, 'dataload name');
     await clickFirst(page, ['#link'], 'local file picker');
-    await chooseLocalFile(page, 'analytics_testdatacsv.csv');
-    await fillRequired(page, '#offset', '1', 'csv offset');
+    await chooseLocalFile(page, fileName);
+    await fillRequired(page, '#offset', '0', 'csv offset');
 
     steps.push('open column picker for datasource without rows');
     const emptyPreviewUrl = /\/apps\/analytics\/data(?:\?.*)?$/;
@@ -112,8 +121,8 @@ const customColumnValues = ['Solar', 'Manual month'];
     await waitForToastAndDismiss(page);
 
     steps.push('reopen custom columns in column picker');
-    await openReportAutomationTab(page, reportName);
-    await openDataloadEntry(page, dataloadName);
+    await openReportAutomationTab(page, reportName, {reportId, datasetId});
+    await openDataloadEntry(page, dataloadId);
     await clickFirst(page, ['#columns'], 'columns dialog with custom columns');
     await page.locator('.analyticsDialogHeader, #analyticsDialogContainer h2').filter({ hasText: 'Column Picker' }).first()
       .waitFor({ state: 'visible', timeout: 10000 });
@@ -169,17 +178,28 @@ const customColumnValues = ['Solar', 'Manual month'];
     await closeAnalyticsDialog(page);
 
     steps.push('persist schedule and reopen entry');
-    await page.locator('#dataloadSchedule').first().selectOption({ label: 'Daily' });
+    assert.equal(await page.locator('#dataloadDetail').getAttribute('data-dataload-id'), dataloadId);
+    const [saved] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/dataload/' + dataloadId)),
+      page.locator('#dataloadSchedule').selectOption({label: 'Daily'}),
+    ]);
+    assert.equal(saved.status(), 200);
+    assert.equal((await saved.json()).update, true);
     await waitForToastAndDismiss(page);
-    await openReportAutomationTab(page, reportName);
-    await openDataloadEntry(page, dataloadName);
+    await page.goto(config.baseUrl + 'r/' + reportId, {waitUntil: 'domcontentloaded'});
+    await page.waitForFunction(id => Number(window.OCA?.Analytics?.currentReportData?.options?.id) === id, reportId);
+    await openReportAutomationTab(page, reportName, {reportId, datasetId});
+    await openDataloadEntry(page, dataloadId);
+    assert.equal(await page.locator('#dataloadDetail').getAttribute('data-dataload-id'), dataloadId);
+    assert.equal(await page.locator('#dataloadSchedule').inputValue(), 'd');
+    assert.equal(await page.locator('#columns').inputValue(), editedColumnsValue);
 
     steps.push('cleanup local csv dataload');
-    await deleteDataloadEntryIfExists(page, dataloadName);
+    await deleteCurrentDataloadEntry(page, datasetId, dataloadId);
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -204,6 +224,10 @@ const customColumnValues = ['Solar', 'Manual month'];
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    try {
+      if (uploaded) await deleteFileFixture(page, uploaded);
+    } finally {
+      await closeScenario(page, browser);
+    }
   }
 })();

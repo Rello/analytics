@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 const {buildScenarioConfig, ensureAnalyticsLoaded} = require('./common');
-const config = buildScenarioConfig('datasource-cache');
+const config = buildScenarioConfig('37');
 (async () => {
-    const browser = await chromium.launch({headless: config.headless});
+    const browser = await launchBrowser();
     try {
         const page = await browser.newPage({viewport: config.viewport});
         await ensureAnalyticsLoaded(page, config);
@@ -59,6 +59,7 @@ const config = buildScenarioConfig('datasource-cache');
         await page.reload();
         await page.waitForFunction(() => !!window.OCA?.Analytics?.Datasource?.metadataCache);
         assert.equal(await page.evaluate(() => OCA.Analytics.Datasource.metadataCache.has('/cache-test')), false);
+        await assertNoPageErrors(page);
         console.log('PASS: cache reuse, concurrent requests, isolated copies, expiry, failure retry, stale dropdown and reload');
     } finally {
         await browser.close();

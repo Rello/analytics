@@ -3,17 +3,17 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const {buildScenarioConfig, ensureAnalyticsLoaded, createCapture, openReportBasicSettings} = require('./common');
-const config = buildScenarioConfig('datasource-preview');
+const {launchBrowser} = require('./browser');
+const {buildScenarioConfig, buildUniqueName, ensureAnalyticsLoaded, createCapture, openReportBasicSettings} = require('./common');
+const {closeScenario, fixtureApi, trackFixture} = require('./fixtures/reports');
+const config = buildScenarioConfig('38');
 (async () => {
-    const browser = await chromium.launch({headless: config.headless});
+    const browser = await launchBrowser();
     const page = await browser.newPage({viewport: config.viewport});
     const capture = createCapture(page, config);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    let reportId;
-    const source = 'https://raw.githubusercontent.com/Rello/analytics/master/sample_data/sample1.csv';
+    const source = 'https://raw.githubusercontent.com/Rello/analytics/7524e54cce8d64e60a609a86275a5af892269f32/sample_data/sample1.csv';
     try {
         await ensureAnalyticsLoaded(page, config);
         await page.locator('#newReportButton').click();
@@ -42,18 +42,12 @@ const config = buildScenarioConfig('datasource-preview');
         await page.locator('#analyticsDialogBtnClose').click();
         assert.equal(await page.locator('#dataSourceOptions #link').inputValue(), source);
         await page.keyboard.press('Escape');
-        const name = 'Datasource preview ' + Date.now();
-        reportId = await page.evaluate(async ({name, type, source}) => {
-            const response = await fetch(OC.generateUrl('apps/analytics/report'), {
-                method: 'POST', headers: OCA.Analytics.headers(),
-                body: JSON.stringify({name, subheader:'', parent:0, type:Number(type), dataset:0,
-                    link:JSON.stringify({link:source, columns:"", offset:""}), visualization:'table', chart:'line', dimension1:'', dimension2:'', value:''})
-            });
-            if (!response.ok) throw new Error("Create fixture HTTP " + response.status());
-            return response.json();
-        }, {name, type, source});
-        assert.ok(Number(reportId) > 0, JSON.stringify(reportId));
-        await page.reload();
+        const name = buildUniqueName('Datasource preview');
+        await trackFixture(page, 'report', await fixtureApi(page, 'report', 'POST', {
+            name, subheader: '', parent: 0, type: Number(type), dataset: 0,
+            link: JSON.stringify({link: source, columns: '', offset: ''}), visualization: 'table', chart: 'line',
+            dimension1: '', dimension2: '', value: '',
+        }));
         await ensureAnalyticsLoaded(page, config);
         await openReportBasicSettings(page, name);
         await page.locator('#reportDatasourceSectionHeader').click();
@@ -76,13 +70,11 @@ const config = buildScenarioConfig('datasource-preview');
         await page.locator('#analyticsDialogBtnClose').click();
         await page.unroute('**/apps/analytics/data');
         assert.deepEqual(errors, []);
-        console.log('PASS: wizard preview, sidebar unsaved settings, errors, dialog return');
     } catch (error) {
         await capture('failure');
         throw error;
     } finally {
-        if (Number(reportId) > 0) await page.evaluate(async id => fetch(OC.generateUrl('apps/analytics/report/') + id,
-            {method:'DELETE', headers:OCA.Analytics.headers()}), reportId);
-        await browser.close();
+        await closeScenario(page, browser);
     }
+    console.log('PASS: wizard preview, sidebar unsaved settings, errors, dialog return');
 })().catch(error => {console.error(error); process.exitCode = 1;});

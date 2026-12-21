@@ -4,24 +4,62 @@
  */
 
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
-const {buildScenarioConfig, ensureAnalyticsLoaded, ensureStoredReportWithDefaultData, createCapture} = require('./common');
+const {launchBrowser} = require('./browser');
+const {buildScenarioConfig, ensureAnalyticsLoaded, createCapture} = require('./common');
+const {closeScenario, createReportFixture, fixtureApi, trackFixture} = require('./fixtures/reports');
 const config = buildScenarioConfig('32-panorama-filters');
 
+async function assertLatestFilterWins(page, variableId, reportId) {
+    // Hold actual responses after the fetch has completed. Aborting the first request
+    // alone cannot protect a widget from a stale, already resolved result.
+    const result = await page.evaluate(async ({variableId, reportId}) => {
+        const filters = OCA.Analytics.PanoramaFilters;
+        const {request, render} = filters;
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        const pending = [];
+        const renders = [];
+        const rows = () => [...document.querySelectorAll('#myWidget0-0 tbody tr')]
+            .map(row => row.cells[0].textContent.trim()).sort();
+        try {
+            filters.request = function (id, ...args) {
+                const response = request.call(this, id, ...args);
+                if (Number(id) !== reportId) return response;
+                pending.push(response);
+                return response.then(async data => { await gate; return data; });
+            };
+            filters.render = function (...args) {
+                const task = render.apply(this, args);
+                renders.push(task);
+                return task;
+            };
+            filters.apply({[variableId]: 'Threshold Test'});
+            const stale = await Promise.all(pending);
+            filters.request = request;
+            const previousRenders = renders.splice(0);
+            filters.apply({[variableId]: 'Dimension 2'});
+            await Promise.all(renders);
+            const before = rows();
+            release();
+            await Promise.all(previousRenders);
+            return {stale: stale.map(data => data.data.map(row => row[0])), before, after: rows()};
+        } finally {
+            release();
+            filters.request = request;
+            filters.render = render;
+        }
+    }, {variableId, reportId});
+    assert.deepEqual(result.stale, [['Dimension 11'], ['Dimension 11']], 'Both widgets received the old result');
+    assert.deepEqual(result.before, ['Dimension 1', 'Top N']);
+    assert.deepEqual(result.after, result.before, 'Late results must not replace the new rows');
+}
+
 (async () => {
-    const browser = await chromium.launch({headless: config.headless,
-        // Reach the host's localhost-only test instance from the Docker test runner.
-        args: new URL(config.baseUrl).hostname === 'localhost' ? ['--host-resolver-rules=MAP localhost host.docker.internal'] : [],
-    });
+    const browser = await launchBrowser();
     const page = await browser.newPage({viewport: config.viewport});
     const capture = createCapture(page, config);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    let panoramaId;
-    let freshPanoramaId;
-    let reportId;
-    let copyId;
-    let datasetId;
     const api = (path, method = 'GET', body) => page.evaluate(async ({path, method, body}) => {
         const response = await fetch(OC.generateUrl('apps/analytics/' + path), {
             method, headers: OCA.Analytics.headers(), body: body === undefined ? undefined : JSON.stringify(body),
@@ -31,12 +69,15 @@ const config = buildScenarioConfig('32-panorama-filters');
     const idle = () => page.waitForFunction(() => OCA.Analytics.PanoramaFilters.state?.renders.size === 0);
     try {
         await ensureAnalyticsLoaded(page, config);
-        // Release notes can cover the navigation actions after an app upgrade.
-        await page.locator('.whatsNewPopover .icon-close').click({timeout: 3000}).catch(() => {});
         // Exercise the actual creation response, before any navigation-list reload.
-        await page.evaluate(() => OCA.Analytics.Panorama.newPanorama());
+        const [created] = await Promise.all([
+            page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/apps/analytics/panorama')),
+            page.evaluate(() => OCA.Analytics.Panorama.newPanorama()),
+        ]);
+        assert.ok(created.ok());
+        const freshPanoramaId = await trackFixture(page, 'panorama', await created.json());
         await page.locator('#panoramaLayoutGrid .panoramaLayoutGridCell').first().waitFor();
-        freshPanoramaId = await page.evaluate(() => OCA.Analytics.currentPanorama.id);
+        assert.equal(await page.evaluate(() => Number(OCA.Analytics.currentPanorama.id)), freshPanoramaId);
         await page.locator('#panoramaLayoutGrid .panoramaLayoutGridCell[id="5"]').click();
         await page.locator('#panoramaConfigureFilters').waitFor();
         const headingStyles = await page.locator('#panoramaHeader, .panoramaSubHeader').evaluateAll(headings =>
@@ -112,14 +153,14 @@ const config = buildScenarioConfig('32-panorama-filters');
         assert.deepEqual(pruning, {retained: ['exclusive', 'shared', 'disabled'],
             replaced: [['shared', [2]]], values: {shared: 'B'}, remaining: 0, stateRemaining: 0});
 
-        await ensureStoredReportWithDefaultData(page, 'Panorama filters ' + Date.now(), 'Isolated panorama filter test');
-        reportId = await page.evaluate(() => Number(OCA.Analytics.currentDataset));
+        const {reportId} = await createReportFixture(page, 'Panorama filters ' + Date.now(), {seed: true});
         const initial = (await api('report/' + reportId)).data;
         assert.equal((await api('report/' + reportId, 'PUT', {...initial, link: initial.link || '{}', visualization: 'table'})).data, true);
         const original = (await api('report/' + reportId)).data;
-        datasetId = original.dataset;
-        copyId = (await api('report/copy', 'POST', {reportId, chartoptions: null, dataoptions: null, filteroptions: null, tableoptions: null})).data;
-        panoramaId = (await api('panorama', 'POST', {type: 1, parent: 0})).data;
+        const copyId = await trackFixture(page, 'report', await fixtureApi(page, 'report/copy', 'POST', {
+            reportId, chartoptions: null, dataoptions: null, filteroptions: null, tableoptions: null,
+        }));
+        const panoramaId = await trackFixture(page, 'panorama', await fixtureApi(page, 'panorama', 'POST', {type: 1, parent: 0}));
         const panorama = {name: 'Panorama filters regression', type: 1, parent: 0, filters: [], pages: [
             {name: 'Overview', layoutId: 5, reports: [{type: 0, value: reportId}, {type: 0, value: reportId}]},
             {name: 'Details', layoutId: 5, reports: [{type: 0, value: copyId}]},
@@ -402,13 +443,7 @@ const config = buildScenarioConfig('32-panorama-filters');
         await page.locator('#analyticsDialogBtnGo').click();
         await idle();
         assert.equal(await page.locator('#myWidget0-0 tbody tr').count(), 1);
-        // Superseded responses must not replace the final selection.
-        await page.evaluate(id => {
-            OCA.Analytics.PanoramaFilters.apply({[id]: 'missing'});
-            OCA.Analytics.PanoramaFilters.apply({[id]: 'Dimension 2'});
-        }, variableId);
-        await idle();
-        assert.equal(await page.locator('#myWidget0-0 tbody tr').count(), 2);
+        await assertLatestFilterWins(page, variableId, reportId);
         await page.evaluate(() => OCA.Analytics.Panorama.navigatePage('next'));
         await page.locator('#addFilterIcon').click();
         await page.locator('#analyticsDialogContainer').evaluate(async node => {
@@ -506,11 +541,6 @@ const config = buildScenarioConfig('32-panorama-filters');
         console.error('Page errors:', errors);
         process.exitCode = 1;
     } finally {
-        if (freshPanoramaId) await api('panorama/' + freshPanoramaId, 'DELETE').catch(() => {});
-        if (panoramaId) await api('panorama/' + panoramaId, 'DELETE').catch(() => {});
-        if (copyId) await api('report/' + copyId, 'DELETE').catch(() => {});
-        if (reportId) await api('report/' + reportId, 'DELETE').catch(() => {});
-        if (datasetId) await api('dataset/' + datasetId, 'DELETE').catch(() => {});
-        await browser.close();
+        await closeScenario(page, browser);
     }
 })();

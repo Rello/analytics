@@ -6,6 +6,13 @@
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
 
 ### Fixed
+- Run start-of-day data loads on their saved schedule and prevent repeat runs within the same start-of-day or end-of-day window.
+- Use the correct minutes, week starts and month boundaries in relative date filters and resolve date variables in threshold notifications.
+- Report rejected rows in classic V4 data uploads and refresh reports for rows that were saved.
+- Reject blank V4 deletion filters that could otherwise remove unrelated rows.
+- Preserve Panorama filters and the columns used by scheduled deletions when migrating a user’s data.
+- Redirect visitors to sign in when a public report link has been revoked.
+- Finish removing Analytics data when an administrator deletes a user from the command line.
 - Keep navigation sections and folders open when deleting a report, even if you also delete its dataset.
 - Keep the beginning of long navigation names visible when their writing direction differs from the interface.
 - Keep Quickstart labels readable in dark mode.

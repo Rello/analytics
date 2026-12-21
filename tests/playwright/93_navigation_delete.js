@@ -4,13 +4,13 @@
  */
 
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 const { buildScenarioConfig, deleteNavigationEntry, ensureAnalyticsLoaded, ensureNavigationSection } = require('./common');
 
-const config = buildScenarioConfig('navigation_delete');
+const config = buildScenarioConfig('93');
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   try {
     const reports = [
@@ -38,16 +38,17 @@ const config = buildScenarioConfig('navigation_delete');
     const source = page.locator('#section-datasets a[data-name="Source"]');
     assert.equal(await source.count(), 1);
 
-    await deleteNavigationEntry(page, 'Live');
+    await deleteNavigationEntry(page, 'Live', 2);
     assert.equal(await page.locator('#navigationDatasets a[data-name="Live"]').count(), 0);
     assert.ok(await sibling.isVisible(), 'Deleting a report should keep its original sibling visible');
 
-    await deleteNavigationEntry(page, 'Stored');
+    await deleteNavigationEntry(page, 'Stored', 3, 5);
     assert.equal(await source.count(), 0);
     assert.ok(await sibling.isVisible(), 'Deleting the linked dataset should preserve the same folder and rows');
     await page.locator('#overviewButton').click();
     assert.equal(await page.locator('#navigationDatasets li.collapsible.open').count(), 0);
-    console.log('PASS navigation after report and linked dataset deletion');
+    await assertNoPageErrors(page);
+    console.log('PASS: navigation after report and linked dataset deletion');
   } finally {
     await browser.close();
   }

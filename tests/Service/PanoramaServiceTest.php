@@ -92,30 +92,24 @@ class PanoramaServiceTest extends TestCase {
         $this->assertFalse($service->update(1, 'Name', 1, 0, $pages, $filters));
     }
 
-    public function testReadIncludesOwnerPermissionsWithoutGrantingAccessToMissingPanorama(): void {
-        $mapper = $this->createMock(PanoramaMapper::class);
-        $mapper->method('readOwn')->willReturnMap([[1, ['id' => 1]], [2, false]]);
-        $service = (new \ReflectionClass(PanoramaService::class))->newInstanceWithoutConstructor();
-        $property = new \ReflectionProperty(PanoramaService::class, 'PanoramaMapper');
-        $property->setAccessible(true);
-        $property->setValue($service, $mapper);
-        $shareService = $this->createMock(ShareService::class);
-        $shareService->expects($this->once())->method('getSharedPanorama')->with(2)->willReturn([]);
-        $property = new \ReflectionProperty(PanoramaService::class, 'ShareService');
-        $property->setAccessible(true);
-        $property->setValue($service, $shareService);
-        $this->assertSame(['id' => 1, 'permissions' => 2], $service->read(1));
-        $this->assertFalse($service->read(2));
-    }
+	public function testDeleteByUserDoesNotAccessSessionFavorites(): void {
+		$tags = $this->createMock(ITagManager::class);
+		$tags->expects($this->never())->method('load');
+		$panoramas = $this->createMock(PanoramaMapper::class);
+		$panoramas->expects($this->once())->method('indexByUser')->with('removed')->willReturn([['id' => 76]]);
+		$panoramas->expects($this->once())->method('deleteByUser')->with('removed')->willReturn(true);
+		$service = $this->createService($this->createMock(IRootFolder::class), $panoramas, $tags);
+		$this->assertTrue($service->deleteByUser('removed'));
+	}
 
-	private function createService(IRootFolder $rootFolder): PanoramaService {
+	private function createService(IRootFolder $rootFolder, ?PanoramaMapper $panoramas = null, ?ITagManager $tags = null): PanoramaService {
 		return new PanoramaService(
 			'u1',
 			new FakeL10N(),
 			$this->createMock(LoggerInterface::class),
-			$this->createMock(ITagManager::class),
+			$tags ?? $this->createMock(ITagManager::class),
 			$this->createMock(ShareService::class),
-			$this->createMock(PanoramaMapper::class),
+			$panoramas ?? $this->createMock(PanoramaMapper::class),
 			$this->createMock(IConfig::class),
 			$this->createMock(VariableService::class),
 			$this->createMock(ActivityManager::class),

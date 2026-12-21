@@ -181,7 +181,7 @@ class PageController extends Controller
     {
 		$share = $this->ShareService->getReportByToken($token);
 		if (empty($share)) {
-			return $this->redirectToLogin($token);
+			return $this->redirectToLogin();
 		}
 		if ($share['password'] === null || $this->ShareService->verifyPassword($password, $share['password'])) {
 			if ($share['password'] !== null) {
@@ -210,7 +210,7 @@ class PageController extends Controller
 
         if (empty($share)) {
             // Dataset not shared or wrong token
-			return $this->redirectToLogin($token);
+			return $this->redirectToLogin();
         } else {
 			if (!$this->hasShareAccess($token, $share)) {
 				return $this->passwordPrompt($token, false);
@@ -238,7 +238,7 @@ class PageController extends Controller
 
         if (empty($share)) {
             // Dataset not shared or wrong token
-			return $this->redirectToLogin($token);
+			return $this->redirectToLogin();
         } else {
 			if (!$this->hasShareAccess($token, $share)) {
 				return $this->passwordPrompt($token, false);
@@ -270,10 +270,10 @@ class PageController extends Controller
 		], 'guest');
 	}
 
-	private function redirectToLogin(string $token): RedirectResponse
+	private function redirectToLogin(): RedirectResponse
 	{
 		return new RedirectResponse($this->urlGenerator->linkToRoute('core.login.showLoginForm', [
-			'redirect_url' => $this->urlGenerator->linkToRoute($this->appName . '.page.report', ['token' => $token]),
+			'redirect_url' => $this->urlGenerator->linkToRoute($this->appName . '.page.main'),
 		]));
 	}
 }

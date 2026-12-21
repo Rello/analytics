@@ -5,7 +5,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const {closeScenario} = require('./fixtures/reports');
+const {createExternalDataload} = require('./fixtures/externalDataload');
+const {launchBrowser} = require('./browser');
 const {
   assertSimulationData,
   attachPageIssueListeners,
@@ -14,14 +16,9 @@ const {
   clickFirst,
   closeAnalyticsDialog,
   createCapture,
-  createDataloadEntry,
-  deleteCurrentDataloadEntry,
-  deleteDataloadEntryIfExists,
   ensureAnalyticsLoaded,
-  ensureStoredReportWithDefaultData,
   fillRequired,
-  openReportAutomationTab,
-  selectDataloadSource,
+  waitForToastAndDismiss,
 } = require('./common');
 
 const config = buildScenarioConfig('43');
@@ -29,7 +26,7 @@ const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_N
 const dataloadName = 'csv';
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -41,21 +38,14 @@ const dataloadName = 'csv';
     steps.push('open analytics');
     await ensureAnalyticsLoaded(page, config);
 
-    steps.push('prepare stored dataset report');
-    await ensureStoredReportWithDefaultData(page, reportName, 'Automation datasource regression');
-
-    steps.push('open automation tab');
-    await openReportAutomationTab(page, reportName);
-    await deleteDataloadEntryIfExists(page, dataloadName);
-
-    steps.push('create external csv dataload');
-    await selectDataloadSource(page, 'External: csv');
-    await createDataloadEntry(page);
+    steps.push('create csv dataload on a new dataset');
+    const deleteCreatedDataload = await createExternalDataload(page, reportName, 'External: csv');
     await fillRequired(page, '#dataloadName', dataloadName, 'dataload name');
-    await fillRequired(page, '#link, #url', 'https://raw.githubusercontent.com/Rello/analytics/master/sample_data/sample1.csv', 'csv link');
+    await fillRequired(page, '#link, #url', 'https://raw.githubusercontent.com/Rello/analytics/7524e54cce8d64e60a609a86275a5af892269f32/sample_data/sample1.csv', 'csv link');
     await fillRequired(page, '#columns', '1,3', 'csv columns');
     await fillRequired(page, '#offset', '59', 'csv offset');
     await clickFirst(page, ['#dataloadUpdateButton'], 'update dataload');
+    await waitForToastAndDismiss(page);
 
     steps.push('execute csv dataload simulation');
     await clickFirst(page, ['#dataloadExecuteButton'], 'execute dataload');
@@ -68,11 +58,11 @@ const dataloadName = 'csv';
     await closeAnalyticsDialog(page);
 
     steps.push('cleanup csv dataload');
-    await deleteCurrentDataloadEntry(page);
+    await deleteCreatedDataload();
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -97,6 +87,6 @@ const dataloadName = 'csv';
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

@@ -3,14 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 const assert = require('node:assert/strict');
+const {randomUUID} = require('node:crypto');
 const fs = require('node:fs');
-const {chromium} = require('playwright');
+const {uploadFileFixture, deleteFileFixture} = require('./fixtures/files');
+const {trackFixture, cleanupFixtures, fixtureApi} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {buildScenarioConfig, ensureAnalyticsLoaded, createCapture} = require('./common');
-const config = buildScenarioConfig('bundle-import');
+const config = buildScenarioConfig('13');
 const bundle = JSON.parse(fs.readFileSync('resources/demo.json', 'utf8'));
 (async () => {
-    const browser = await chromium.launch({headless: config.headless,
-        args: ['--host-resolver-rules=MAP localhost host.docker.internal']});
+    const browser = await launchBrowser();
     const page = await browser.newPage({viewport: config.viewport});
     const capture = createCapture(page, config);
     const issues = [];
@@ -21,27 +23,37 @@ const bundle = JSON.parse(fs.readFileSync('resources/demo.json', 'utf8'));
         });
         return {status: response.status, data: await response.json()};
     }, {path, method, body});
-    let initial;
-    const createdObjects = {reports: new Set(), datasets: new Set(), panoramas: new Set()};
-    const track = result => {
-        for (const kind of Object.keys(createdObjects)) for (const id of Object.values(result[kind] || {})) createdObjects[kind].add(Number(id));
-        for (const folder of bundle.folders) if (result.folders?.[folder.key]) createdObjects[folder.scope].add(Number(result.folders[folder.key]));
-    };
-    let filePath;
-    const state = async () => ({reports: (await api('report')).data, datasets: (await api('dataset')).data, panoramas: (await api('panorama')).data});
+    const resources = {datasets: 'dataset', reports: 'report', panoramas: 'panorama'};
+    const state = async () => Object.fromEntries(await Promise.all(Object.entries(resources).map(async ([kind, path]) => {
+        const items = await fixtureApi(page, path);
+        return [kind, new Set(items.map(item => Number(item.id)))];
+    })));
+    let uploaded;
     try {
         await ensureAnalyticsLoaded(page, config);
-        initial = await state();
+        const initial = await state();
+        const trackId = async (kind, id) => {
+            assert.ok(!initial[kind].has(Number(id)), 'Import returned a pre-existing ' + resources[kind]);
+            await trackFixture(page, resources[kind], id);
+        };
+        const track = async result => {
+            assert.equal(result.kind, 'bundle');
+            assert.notEqual(result.reused, true);
+            // Only own IDs from this import response. Track folders first so children are removed first.
+            for (const folder of bundle.folders) await trackId(folder.scope, result.folders[folder.key]);
+            for (const kind of Object.keys(resources)) {
+                for (const item of bundle[kind]) await trackId(kind, result[kind][item.key]);
+            }
+            assert.equal(result.panoramaId, result.panoramas[bundle.entrypoint]);
+        };
         const invalid = structuredClone(bundle);
         invalid.panoramas[0].pages[0].reports[0].value = 'foreign-report';
         assert.equal((await api('report/import/', 'POST', {raw: JSON.stringify(invalid)})).status, 400);
-        const afterInvalid = await state();
-        for (const kind of Object.keys(initial)) assert.equal(afterInvalid[kind].length, initial[kind].length);
+        assert.deepEqual(await state(), initial);
 
         const first = await page.evaluate(async bundle => OCA.Analytics.Sidebar.Report.import(null, JSON.stringify(bundle), null,
             {refreshNavigation: false, rethrowError: true}), bundle);
-        track(first);
-        assert.equal(first.kind, 'bundle');
+        await track(first);
         assert.equal(first.reports['annual-revenue'] > 0, true);
         const revenue = (await api('report/' + first.reports['annual-revenue'])).data;
         const growth = (await api('report/' + first.reports['revenue-growth'])).data;
@@ -80,17 +92,10 @@ const bundle = JSON.parse(fs.readFileSync('resources/demo.json', 'utf8'));
         assert.ok(filtered.data.data.every(row => row.includes('Actual')));
 
         // Exercise the normal Nextcloud file import route as well as inline JSON.
-        filePath = '/analytics-bundle-test-' + Date.now() + '.json';
-        const upload = await page.evaluate(async ({user, filePath, bundle}) => {
-            const response = await fetch(OC.generateUrl('/remote.php/dav/files/' + encodeURIComponent(user) + filePath), {
-                method: 'PUT', headers: OCA.Analytics.headers(), body: JSON.stringify(bundle),
-            });
-            return response.status;
-        }, {user: config.user, filePath, bundle});
-        assert.ok([201, 204].includes(upload));
-        const second = (await api('report/import/', 'POST', {path: filePath})).data;
-        track(second);
-        assert.equal(second.kind, 'bundle');
+        const name = 'analytics-bundle-test-' + randomUUID() + '.json';
+        uploaded = await uploadFileFixture(page, name, JSON.stringify(bundle), 'application/json');
+        const second = await fixtureApi(page, 'report/import/', 'POST', {path: '/' + name});
+        await track(second);
         assert.notEqual(second.panoramaId, first.panoramaId);
         assert.notEqual(second.datasets['performance-kpis'], first.datasets['performance-kpis']);
 
@@ -103,44 +108,40 @@ const bundle = JSON.parse(fs.readFileSync('resources/demo.json', 'utf8'));
         const legacy = await api('report/import/', 'POST', {raw: oldFile});
         assert.equal(legacy.status, 200);
         assert.ok(Number.isInteger(legacy.data) && legacy.data > 0);
-        createdObjects.reports.add(legacy.data);
-        createdObjects.datasets.add(Number((await api('report/' + legacy.data)).data.dataset));
+        await trackId('reports', legacy.data);
+        await trackId('datasets', (await fixtureApi(page, 'report/' + legacy.data)).dataset);
         assert.equal((await api('data/' + legacy.data)).data.error, 0);
 
         // Install through the first-start endpoint, then exercise its actual UI launcher.
-        const installation = await api('demo', 'POST');
-        assert.equal(installation.status, 200);
-        track(installation.data);
+        const installed = await fixtureApi(page, 'demo', 'POST');
+        assert.ok(Number.isSafeInteger(installed.panoramaId) && installed.panoramaId > 0);
+        if (installed.reused !== true) await track(installed);
+        const demoPath = 'panorama/' + installed.panoramaId;
+        const originalName = (await fixtureApi(page, demoPath)).name;
         await Promise.all([
-            page.waitForURL(url => /\/pa\/\d+$/.test(url.pathname) && !url.pathname.endsWith('/pa/' + first.panoramaId)),
+            page.waitForURL(url => url.pathname.endsWith('/pa/' + installed.panoramaId)),
             page.evaluate(() => { OCA.Analytics.Wizard.demo(); }),
         ]);
-        const installed = {panoramaId: Number(new URL(page.url()).pathname.split('/').pop())};
-        assert.ok(installed.panoramaId > 0);
-        const again = await api('demo', 'POST');
-        assert.equal(again.data.panoramaId, installed.panoramaId);
-        assert.equal(again.data.reused, true);
-        if (!initial.panoramas.some(item => Number(item.id) === installed.panoramaId)) {
-            await api('panorama/' + installed.panoramaId + '/rename', 'PUT', {name: 'User-edited installed demo'});
-            await api('demo', 'POST');
-            assert.equal((await api('panorama/' + installed.panoramaId)).data.name, 'User-edited installed demo');
+        let expectedName = originalName;
+        if (installed.reused !== true) {
+            expectedName = 'User-edited installed demo';
+            await fixtureApi(page, demoPath + '/rename', 'PUT', {name: expectedName});
         }
+        const again = await fixtureApi(page, 'demo', 'POST');
+        assert.equal(again.panoramaId, installed.panoramaId);
+        assert.equal(again.reused, true);
+        assert.equal((await fixtureApi(page, demoPath)).name, expectedName);
         assert.deepEqual(issues, []);
-        console.log('PASS: inline/file bundles, shared datasets, remapped tiles/filters, normal report import, first-start navigation and repeat-install preservation.');
     } catch (error) {
-        await capture('failure').catch(() => {});
+        await capture('failure');
         throw error;
     } finally {
-        // Never remove the user's source demo or any pre-existing object.
-        if (initial) {
-            if (filePath) await page.evaluate(async ({user, filePath}) => fetch(OC.generateUrl('/remote.php/dav/files/' + encodeURIComponent(user) + filePath),
-                {method: 'DELETE', headers: OCA.Analytics.headers()}), {user: config.user, filePath}).catch(() => {});
-            const current = await state().catch(() => null);
-            if (current) for (const [kind, endpoint] of [['panoramas', 'panorama'], ['reports', 'report'], ['datasets', 'dataset']]) {
-                const created = current[kind].filter(item => createdObjects[kind].has(Number(item.id))).sort((a, b) => Number(b.type) - Number(a.type));
-                for (const item of created) await api(endpoint + '/' + item.id, 'DELETE');
-            }
-        }
+        const tasks = [cleanupFixtures(page)];
+        if (uploaded) tasks.push(deleteFileFixture(page, uploaded));
+        const results = await Promise.allSettled(tasks);
         await browser.close();
+        const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
+        if (failures.length) throw new AggregateError(failures, 'Bundle import cleanup failed');
     }
+    console.log('PASS: inline/file bundles, shared datasets, remapped tiles/filters, normal report import, first-start navigation and repeat-install preservation.');
 })().catch(error => {console.error(error); process.exitCode = 1;});

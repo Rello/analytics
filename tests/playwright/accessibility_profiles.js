@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Marcel Scherello
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-const { waitForIdle } = require('./common');
-
 async function settings(page, section) {
   const url = new URL(page.url());
   url.pathname = url.pathname.replace(/\/apps\/analytics.*$/, '/settings/user/' + section);
   url.search = url.hash = '';
-  await page.goto(url.href);
-  await waitForIdle(page, 2000);
+  await page.goto(url.href, {waitUntil: 'domcontentloaded'});
+  if (section === 'theming') {
+    await fontSwitch(page).waitFor({state: 'attached'});
+  } else {
+    await page.locator('#account-setting-language').waitFor();
+    await page.waitForFunction(() => document.getElementById('account-setting-language')
+      ?.parentElement.querySelector('.vs__selected')?.textContent.trim());
+  }
 }
 
 function fontSwitch(page) {
@@ -20,10 +24,13 @@ async function changeFont(page, enabled) {
   if (!page.url().endsWith('/settings/user/theming')) await settings(page, 'theming');
   const toggle = fontSwitch(page);
   if (await toggle.isChecked() === enabled) return;
-  await toggle.evaluate(input => input.click());
-  await page.waitForTimeout(500);
-  await waitForIdle(page, 2000);
-  await page.reload();
+  const [saved] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === (enabled ? 'PUT' : 'DELETE')
+      && new URL(response.url()).pathname.includes('/apps/theming/api/v1/theme/')),
+    toggle.evaluate(input => input.click()),
+  ]);
+  if (!saved.ok()) throw new Error('Font setting returned HTTP ' + saved.status());
+  await page.reload({waitUntil: 'domcontentloaded'});
   if (await fontSwitch(page).isChecked() !== enabled) throw new Error('Font setting did not persist');
 }
 

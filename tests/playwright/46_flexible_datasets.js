@@ -6,12 +6,12 @@
  */
 
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser} = require('./browser');
+const {closeScenario, fixtureApi, trackFixture} = require('./fixtures/reports');
 const {
   attachPageIssueListeners,
   buildScenarioConfig,
   buildUniqueName,
-  clickFirst,
   createCapture,
   ensureAnalyticsLoaded,
 } = require('./common');
@@ -21,40 +21,41 @@ const datasetName = buildUniqueName('Flexible sales');
 const legacyName = buildUniqueName('Classic alongside flexible');
 const reportName = buildUniqueName('Flexible sales report');
 
+function salesRow([date, region, product, revenue, cost]) {
+  return [date, region, product, Number(revenue), Number(cost)];
+}
+
+async function assertStoredSales(page, datasetId, columns, expected) {
+  const {data, recordIds} = await fixtureApi(page, 'dataset/' + datasetId + '/query', 'POST', {
+    aggregate: false, columns,
+  });
+  const rows = data.map((row, index) => ({id: recordIds[index], values: salesRow(row)}));
+  rows.sort((a, b) => a.values[1].localeCompare(b.values[1]));
+  assert.deepEqual(rows.map(row => row.values), expected);
+  assert.ok(recordIds.every(id => Number.isSafeInteger(id) && id > 0));
+  assert.equal(new Set(recordIds).size, expected.length);
+  return rows.map(row => row.id);
+}
+
 (async () => {
-  const browser = await chromium.launch({headless: config.headless});
+  const browser = await launchBrowser();
   const page = await browser.newPage({viewport: config.viewport});
   const issues = [];
   const steps = [];
   const capture = createCapture(page, config);
-  let datasetId = null;
-  let legacyId = null;
 
   attachPageIssueListeners(page, issues);
-
-  const api = (path, method = 'GET', body) => page.evaluate(async ({path, method, body}) => {
-    const response = await fetch(OC.generateUrl('apps/analytics/' + path), {
-      method,
-      headers: OCA.Analytics.headers(),
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) {
-      throw new Error(data?.error?.message || data?.message || `HTTP ${response.status}`);
-    }
-    return {status: response.status, data};
-  }, {path, method, body});
 
   try {
     steps.push('open analytics and create a classic dataset alongside the flexible one');
     await ensureAnalyticsLoaded(page, config);
-    legacyId = Number((await api('dataset', 'POST', {
+    const legacyId = await trackFixture(page, 'dataset', await fixtureApi(page, 'dataset', 'POST', {
       name: legacyName,
       dimension1: 'Object',
       dimension2: 'Date',
       value: 'Value',
-    })).data);
-    await api('data/' + legacyId, 'PUT', {
+    }));
+    await fixtureApi(page, 'data/' + legacyId, 'PUT', {
       dimension1: 'North',
       dimension2: '2026-09-01',
       value: '10',
@@ -84,13 +85,14 @@ const reportName = buildUniqueName('Flexible sales report');
       && response.url().endsWith('/apps/analytics/dataset/flexible'));
     await datasetNameInput.press('Enter');
     const created = await (await createResponse).json();
-    datasetId = Number(created.id);
+    const datasetId = await trackFixture(page, 'dataset', created.id);
     assert.equal(created.storageMode, 'flexible_shared');
     assert.deepEqual(created.columns.map(column => column.name), ['Date', 'Region', 'Product', 'Revenue', 'Cost']);
     await page.waitForFunction(id => Number(OCA.Analytics.currentDataset) === id, datasetId);
 
-    const descriptor = (await api('dataset/' + datasetId)).data;
+    const descriptor = await fixtureApi(page, 'dataset/' + datasetId);
     const refs = Object.fromEntries(descriptor.columns.map(column => [column.name, column.ref]));
+    const projection = [refs.Date, refs.Region, refs.Product, refs.Revenue, refs.Cost];
 
     steps.push('import columns in dataset order twice');
     await page.locator('#tabHeaderData').click();
@@ -111,6 +113,10 @@ const reportName = buildUniqueName('Flexible sales report');
       (({insert, update, error}) => ({insert, update, error}))(await (await importResponse).json()),
       {insert: 2, update: 0, error: 0}
     );
+    const originalIds = await assertStoredSales(page, datasetId, projection, [
+      ['2026-09-01', 'France', 'Cloud', 50, 30],
+      ['2026-09-01', 'Germany', 'Cloud', 100, 60],
+    ]);
 
     const secondImport = [
       '2026-09-01,Germany,Cloud,120.00,70.00',
@@ -124,6 +130,12 @@ const reportName = buildUniqueName('Flexible sales report');
       (({insert, update, error}) => ({insert, update, error}))(await (await importResponse).json()),
       {insert: 0, update: 2, error: 0}
     );
+    const updatedSales = [
+      ['2026-09-01', 'France', 'Cloud', 55, 31],
+      ['2026-09-01', 'Germany', 'Cloud', 120, 70],
+    ];
+    assert.deepEqual(await assertStoredSales(page, datasetId, projection, updatedSales), originalIds,
+      'An update must preserve the identity of each record');
     assert.equal(await page.locator('#flexibleRecordPreview').count(), 0);
     const regionInput = page.locator('#flexibleRecordForm [data-flexible-column-ref="' + refs.Region + '"]');
     await regionInput.click();
@@ -134,7 +146,7 @@ const reportName = buildUniqueName('Flexible sales report');
     await capture('mapped_records');
 
     steps.push('create and render a normal report with two measures');
-    const reportId = Number((await api('report', 'POST', {
+    const reportId = await trackFixture(page, 'report', await fixtureApi(page, 'report', 'POST', {
       name: reportName,
       subheader: 'Stable flexible references',
       parent: 0,
@@ -146,7 +158,7 @@ const reportName = buildUniqueName('Flexible sales report');
       dimension1: '',
       dimension2: '',
       value: '',
-    })).data);
+    }));
     await page.goto(config.baseUrl + 'r/' + reportId, {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(id => Number(OCA.Analytics.currentReportData?.options?.id) === id
       && OCA.Analytics.currentReportData?.data?.length === 2, reportId);
@@ -159,7 +171,7 @@ const reportName = buildUniqueName('Flexible sales report');
     assert.ok(chartLabels.includes('Germany · Cloud · Cost'));
 
     steps.push('use the same three modes and mapping controls for a classic report');
-    const legacyReportId = Number((await api('report', 'POST', {
+    const legacyReportId = await trackFixture(page, 'report', await fixtureApi(page, 'report', 'POST', {
       name: legacyName + ' report',
       subheader: 'Generic chart mapping',
       parent: 0,
@@ -171,7 +183,7 @@ const reportName = buildUniqueName('Flexible sales report');
       dimension1: 'Object',
       dimension2: 'Date',
       value: 'Value',
-    })).data);
+    }));
     await page.goto(config.baseUrl + 'r/' + legacyReportId, {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(id => Number(OCA.Analytics.currentReportData?.options?.id) === id, legacyReportId);
     await page.evaluate(() => OCA.Analytics.Filter.openChartOptionsDialog());
@@ -225,10 +237,12 @@ const reportName = buildUniqueName('Flexible sales report');
     const saveResponse = page.waitForResponse(response => response.request().method() === 'POST'
       && response.url().endsWith('/apps/analytics/report/' + reportId + '/options'));
     await page.locator('#saveIcon').click();
-    await saveResponse;
+    const saved = await saveResponse;
+    assert.equal(saved.status(), 200);
+    assert.equal(await saved.json(), true);
 
     steps.push('rename and reorder schema columns without breaking report state');
-    const latestDescriptor = (await api('dataset/' + datasetId)).data;
+    const latestDescriptor = await fixtureApi(page, 'dataset/' + datasetId);
     const byName = Object.fromEntries(latestDescriptor.columns.map(column => [column.name, column]));
     const schemaColumn = (column, name = column.name) => ({
       ref: column.ref,
@@ -238,7 +252,7 @@ const reportName = buildUniqueName('Flexible sales report');
       nullable: column.nullable,
       defaultAggregation: column.defaultAggregation,
     });
-    const changedDescriptor = (await api('dataset/' + datasetId + '/schema', 'PUT', {
+    const changedDescriptor = await fixtureApi(page, 'dataset/' + datasetId + '/schema', 'PUT', {
       expectedSchemaVersion: latestDescriptor.schemaVersion,
       name: datasetName,
       columns: [
@@ -248,13 +262,15 @@ const reportName = buildUniqueName('Flexible sales report');
         schemaColumn(byName.Region),
         schemaColumn(byName.Product),
       ],
-    })).data;
+    });
     assert.equal(changedDescriptor.columns.find(column => column.ref === refs.Revenue).name, 'Net Revenue');
     await page.reload({waitUntil: 'domcontentloaded'});
     await page.waitForFunction(id => Number(OCA.Analytics.currentReportData?.options?.id) === id
       && OCA.Analytics.currentReportData?.data?.length === 1, reportId);
     assert.deepEqual(await page.evaluate(() => OCA.Analytics.currentReportData.header),
       ['Date', 'Region', 'Product', 'Net Revenue', 'Cost']);
+    const filteredRows = await page.evaluate(() => OCA.Analytics.currentReportData.data);
+    assert.deepEqual(filteredRows.map(salesRow), [updatedSales[1]]);
     assert.equal(await page.evaluate(ref => OCA.Analytics.currentReportData.options.filteroptions.filter[0].dimension === ref, refs.Region), true);
     assert.equal(await page.evaluate(ref => OCA.Analytics.currentReportData.options.tableoptions.layout.rows.includes(ref), refs.Revenue), true);
     assert.deepEqual(await page.evaluate(() => OCA.Analytics.ChartOptions.getGuiState(
@@ -267,11 +283,13 @@ const reportName = buildUniqueName('Flexible sales report');
     assert.equal(await page.evaluate(() => Object.hasOwn(OCA.Analytics.currentReportData.options.dataoptions, 'flexibleQuery')), false);
     assert.deepEqual(await page.evaluate(() => OCA.Analytics.chartObject.data.datasets.map(dataset => dataset.label)),
       ['Germany']);
+    assert.deepEqual(await page.evaluate(() => OCA.Analytics.chartObject.data.datasets[0].data.map(point => point.y)),
+      [120], 'Chart must plot revenue, not cost');
     await capture('stable_report_after_schema_change');
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       datasetName,
@@ -296,8 +314,6 @@ const reportName = buildUniqueName('Flexible sales report');
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    if (datasetId) await api('dataset/' + datasetId, 'DELETE').catch(() => {});
-    if (legacyId) await api('dataset/' + legacyId, 'DELETE').catch(() => {});
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

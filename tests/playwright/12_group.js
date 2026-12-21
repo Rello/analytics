@@ -5,13 +5,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const {closeScenario, createReportFixture, trackReportCreation, fixtureApi} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
   clickFirst,
-  openExistingReport,
-  openOrCreateStoredReport,
   ensureAnalyticsLoaded,
   attachPageIssueListeners,
   createCapture,
@@ -25,7 +24,7 @@ const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_N
 const groupName = buildUniqueName('Playwright Regression Group', process.env.GROUP_NAME);
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -37,26 +36,27 @@ const groupName = buildUniqueName('Playwright Regression Group', process.env.GRO
     steps.push('open analytics');
     await ensureAnalyticsLoaded(page, config);
 
-    steps.push('open or create shared regression report');
-    await openOrCreateStoredReport(page, reportName, 'Group creation seed');
-    await openExistingReport(page, reportName);
+    await createReportFixture(page, reportName);
 
     steps.push('open report basic settings');
     await openReportBasicSettings(page, reportName);
 
     steps.push('create group from basic settings');
     await clickFirst(page, ['#sidebarReportGroupHint', '#sidebarReportGroupHint .icon-add'], 'report group hint');
-    await clickFirst(page, ['#analyticsDialogBtnGo'], 'create new group confirm');
+    const groupId = await trackReportCreation(page, () =>
+      clickFirst(page, ['#analyticsDialogBtnGo'], 'create new group confirm'));
     await waitForNavigationEntryState(page, 'New', 'visible');
 
     steps.push('rename created group');
-    await renameNavigationEntry(page, 'New', groupName);
+    await renameNavigationEntry(page, 'New', groupName, groupId);
+    const group = await fixtureApi(page, 'report/' + groupId);
+    if (group.name !== groupName || Number(group.type) !== 0) throw new Error('Group rename was not saved');
 
     await capture('created');
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -83,6 +83,6 @@ const groupName = buildUniqueName('Playwright Regression Group', process.env.GRO
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

@@ -4,11 +4,12 @@
  */
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium} = require('playwright');
+const {buffer, text} = require('node:stream/consumers');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 const {buildScenarioConfig, ensureAnalyticsLoaded} = require('./common');
 
 (async () => {
-    const browser = await chromium.launch({headless: true});
+    const browser = await launchBrowser();
     try {
         const page = await browser.newPage({deviceScaleFactor: 2});
         await page.route('https://svg.test/**', route => route.fulfill({path: path.resolve(__dirname, '../../js/3rdParty/svgcanvas.esm.js'), contentType: 'text/javascript', headers: {'Access-Control-Allow-Origin': '*'}}));
@@ -125,8 +126,8 @@ const {buildScenarioConfig, ensureAnalyticsLoaded} = require('./common');
             }
             return results;
         });
-        console.log('SVG visual comparisons:', comparisons);
-        await ensureAnalyticsLoaded(page, buildScenarioConfig('chart-export'));
+        console.error('SVG visual comparisons:', comparisons);
+        await ensureAnalyticsLoaded(page, buildScenarioConfig('33'));
         await page.addScriptTag({path: path.resolve(__dirname, '../../js/3rdParty/chart.umd.js')});
         await page.evaluate(() => {
             const canvas = document.createElement('canvas');
@@ -147,7 +148,7 @@ const {buildScenarioConfig, ensureAnalyticsLoaded} = require('./common');
         await page.locator('#analyticsDialogBtnGo').click();
         const download = await downloadPromise;
         assert.equal(download.suggestedFilename(), 'Export test.png');
-        const pngBytes = require('node:fs').readFileSync(await download.path());
+        const pngBytes = await buffer(await download.createReadStream());
         assert.equal(pngBytes.toString('base64'), originalPng.split(',')[1]);
         await page.locator('#analyticsDialogContainer').waitFor({state: 'detached'});
         await page.evaluate(() => OCA.Analytics.Report.downloadChart());
@@ -156,7 +157,7 @@ const {buildScenarioConfig, ensureAnalyticsLoaded} = require('./common');
         await page.locator('#analyticsDialogBtnGo').click();
         const svgDownload = await svgDownloadPromise;
         assert.equal(svgDownload.suggestedFilename(), 'Export test.svg');
-        const svgText = require('node:fs').readFileSync(await svgDownload.path(), 'utf8');
+        const svgText = await text(await svgDownload.createReadStream());
         assert.match(svgText, /<svg/);
         assert.match(svgText, /viewBox="0 0 800 400"/);
         assert.doesNotMatch(svgText, /<image/);
@@ -164,6 +165,7 @@ const {buildScenarioConfig, ensureAnalyticsLoaded} = require('./common');
         await page.evaluate(() => OCA.Analytics.Report.downloadChart());
         await page.locator('#analyticsDialogBtnCancel').click();
         await page.locator('#analyticsDialogContainer').waitFor({state: 'detached'});
+        await assertNoPageErrors(page);
         console.log('PASS: SVG and PNG downloads, vector output, visual comparisons, state preservation, failure cleanup and cancel');
     } finally {
         await browser.close();

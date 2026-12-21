@@ -7,7 +7,7 @@
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium} = require('playwright');
+const {launchBrowser} = require('./browser');
 
 const root = path.resolve(__dirname, '../..');
 const chartAssets = [
@@ -20,7 +20,7 @@ const chartAssets = [
 ];
 
 (async () => {
-    const browser = await chromium.launch({headless: true});
+    const browser = await launchBrowser();
     try {
         const page = await browser.newPage();
         const requests = [];

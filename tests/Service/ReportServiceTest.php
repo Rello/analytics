@@ -248,10 +248,20 @@ class ReportServiceTest extends TestCase {
 		$this->assertSame(['type' => 2, 'dataset' => 77], $service->readOwnDatasetReport(42));
 	}
 
-	private function createReportService(ReportMapper $reportMapper, DatasetService $datasetService, ?DatasourceController $datasourceController = null, ?DataloadMapper $loads = null): ReportService {
+	public function testDeleteByUserDoesNotAccessSessionFavorites(): void {
+		$tags = $this->createMock(\OCP\ITagManager::class);
+		$tags->expects($this->never())->method('load');
+		$reports = $this->createMock(ReportMapper::class);
+		$reports->expects($this->once())->method('indexByUser')->with('removed')->willReturn([['id' => 81]]);
+		$reports->expects($this->once())->method('delete')->with(81);
+		$service = $this->createReportService($reports, $this->createMock(DatasetService::class), tags: $tags);
+		$this->assertTrue($service->deleteByUser('removed'));
+	}
+
+	private function createReportService(ReportMapper $reportMapper, DatasetService $datasetService, ?DatasourceController $datasourceController = null, ?DataloadMapper $loads = null, ?\OCP\ITagManager $tags = null): ReportService {
 		return new ReportService(
 			'u1', new FakeL10N(), $this->createMock(LoggerInterface::class),
-			$this->createMock(\OCP\ITagManager::class), $this->createMock(ShareService::class),
+			$tags ?? $this->createMock(\OCP\ITagManager::class), $this->createMock(ShareService::class),
 			$datasetService, $this->createMock(StorageMapper::class), $reportMapper,
 			$this->createMock(ThresholdMapper::class), $loads ?? $this->createMock(DataloadMapper::class),
 			$this->createMock(ActivityManager::class), $this->createMock(\OCP\Files\IRootFolder::class),

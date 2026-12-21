@@ -3,7 +3,7 @@
 
 const fs = require('fs/promises');
 const path = require('path');
-const { chromium } = require('playwright');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 const { inspectLayout, annotate } = require('./layout');
 const { prepareProfile } = require('./accessibility_profiles');
 const axe = require('axe-core');
@@ -74,7 +74,7 @@ async function scan(page, name, background) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   try {
     for (const profile of ['light', 'dark', 'dyslexia', 'rtl']) {
       const colorScheme = profile === 'dark' ? 'dark' : 'light';
@@ -129,6 +129,7 @@ async function scan(page, name, background) {
       } finally {
         if (change) await change(false);
       }
+      await assertNoPageErrors(page);
       await page.close();
     }
     console.log(JSON.stringify({

@@ -5,10 +5,10 @@
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium} = require('playwright');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 
 (async () => {
-    const browser = await chromium.launch();
+    const browser = await launchBrowser();
     try {
         const page = await browser.newPage({hasTouch: true, deviceScaleFactor: 2});
         await page.setContent('<div style="width: 360px; height: 240px"><canvas></canvas></div>');
@@ -84,7 +84,8 @@ const {chromium} = require('playwright');
                 }
             }
         }
-        console.log('Touch and mouse select a single date on category and time axes, including sparse series.');
+        await assertNoPageErrors(page);
+        console.log('PASS: Touch and mouse select a single date on category and time axes, including sparse series.');
     } finally {
         await browser.close();
     }

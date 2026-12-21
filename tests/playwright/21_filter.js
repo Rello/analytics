@@ -5,7 +5,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const {closeScenario} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
@@ -41,7 +42,7 @@ async function clearFiltersAndReload(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -61,7 +62,7 @@ async function clearFiltersAndReload(page) {
     const existingFilterCount = await page.evaluate(() =>
       Object.keys(OCA.Analytics.currentReportData.options.filteroptions?.filter || {}).length);
     if (existingFilterCount !== 0) {
-      throw new Error('Filter test requires an unfiltered report; start a new run without REPORT_NAME');
+      throw new Error('Expected an unfiltered fixture');
     }
     cleanupRequired = true;
 
@@ -165,7 +166,7 @@ async function clearFiltersAndReload(page) {
     }
     const result = {
       scriptId: config.scriptId,
-      status: failed ? 'FAIL' : issues.length ? 'WARN' : 'PASS',
+      status: failed ? 'FAIL' : issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -174,6 +175,6 @@ async function clearFiltersAndReload(page) {
     };
     console.log(JSON.stringify(result, null, 2));
     if (result.status !== 'PASS') process.exitCode = 1;
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

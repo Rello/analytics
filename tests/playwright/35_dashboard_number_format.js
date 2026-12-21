@@ -5,10 +5,10 @@
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium} = require('playwright');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 
 (async () => {
-    const browser = await chromium.launch({headless: true});
+    const browser = await launchBrowser();
     try {
         for (const locale of ['en-US', 'de-DE']) {
             const context = await browser.newContext({locale});
@@ -22,19 +22,25 @@ const {chromium} = require('playwright');
             for (const asset of ['visualization.js', 'dashboard.js']) {
                 await page.addScriptTag({path: path.resolve(__dirname, '../../js', asset)});
             }
-            const cases = await page.evaluate(() => {
+            const cases = await page.evaluate(locale => {
                 const results = [];
                 const visualization = OCA.Analytics.Visualization;
+                const german = locale === 'de-DE';
                 for (const entry of [
-                    {value: '0.00', expected: '0'},
-                    {value: 0, expected: '0'},
-                    {value: '1234.50'},
-                    {value: '-1234.50'},
-                    {value: '0.00', format: {format: 'number', decimals: '2'}},
-                    {value: '12.34', format: {format: 'number', decimals: '0'}},
-                    {value: '1234.50', format: {format: 'currency', currency: 'EUR', decimals: '2'}, stable: true},
-                    {value: '0.25', format: {format: 'percent', decimals: '1'}},
-                    {value: '0.00', format: {format: 'text'}, expected: '0.00'},
+                    {value: '0.00', expected: '0', color: 'crimson'},
+                    {value: 0, expected: '0', color: 'crimson'},
+                    {value: '1234.50', expected: german ? '1.234,5' : '1,234.5'},
+                    {value: '-1234.50', expected: german ? '-1.234,5' : '-1,234.5', color: 'crimson'},
+                    {value: '0.00', format: {format: 'number', decimals: '2'}, expected: german ? '0,00' : '0.00', color: 'crimson'},
+                    {value: '12.34', format: {format: 'number', decimals: '0'}, expected: '12', color: 'crimson'},
+                    // Same rounded display, different sides of the strict threshold.
+                    {value: '99.99', format: {format: 'number', decimals: '0'}, expected: '100', color: 'crimson'},
+                    {value: 100, format: {format: 'number', decimals: '0'}, expected: '100'},
+                    {value: '100.01', format: {format: 'number', decimals: '0'}, expected: '100'},
+                    {value: '1234.50', format: {format: 'currency', currency: 'EUR', decimals: '2'}, stable: true,
+                        expected: german ? '1.234,50\u00a0€' : '€1,234.50'},
+                    {value: '0.25', format: {format: 'percent', decimals: '1'}, expected: german ? '25,0\u00a0%' : '25.0%', color: 'crimson'},
+                    {value: '0.00', format: {format: 'text'}, expected: '0.00', color: 'crimson'},
                     {value: 'No data', expected: 'No data'},
                     {value: null, expected: ''},
                 ]) {
@@ -43,7 +49,7 @@ const {chromium} = require('playwright');
                         columnRefs: entry.stable ? ['dimension1', 'value'] : [],
                         data: [['Earlier', 42], ['Last', entry.value]],
                         options: {id: 1, name: 'Report', visualization: 'table', tableoptions: {}},
-                        thresholds: [{dimension: 1, option: 'LT', value: 100, severity: 2}],
+                        thresholds: entry.value === null ? [] : [{dimension: 1, option: 'LT', value: 100, severity: 2}],
                     };
                     if (entry.format) {
                         report.options.tableoptions.columnFormats = [{
@@ -63,27 +69,28 @@ const {chromium} = require('playwright');
                     results.push({
                         panorama: panorama.querySelector('.kpiWidgetValue').textContent,
                         panoramaThreshold: panorama.querySelector('.kpiWidgetValue').style.color,
-                        expectedPanoramaThreshold: visualization.validateThreshold(1, parseFloat(entry.value), report.thresholds),
                         formatted: !!entry.format,
                         value: entry.value, actual: widget.textContent, table: cell.textContent,
                         expected: entry.expected, threshold: widget.style.color,
-                        expectedThreshold: visualization.validateThreshold(1, entry.value, report.thresholds),
+                        expectedThreshold: entry.color || '',
                         subheader: document.querySelector('.analyticsWidgetSmall').textContent,
                     });
                 }
                 return results;
-            });
+            }, locale);
             for (const result of cases) {
-                assert.equal(result.actual, result.table, `${locale}: ${result.value}`);
-                if (result.formatted) assert.equal(result.panorama, result.table, `Panorama ${locale}: ${result.value}`);
-                assert.equal(!!result.panoramaThreshold, !!result.expectedPanoramaThreshold);
-                if (result.expected !== undefined) assert.equal(result.actual, result.expected);
+                const label = `${locale}: ${result.value}`;
+                assert.equal(result.table, result.expected, 'Table ' + label);
+                assert.equal(result.actual, result.expected, 'Dashboard ' + label);
+                if (result.formatted) assert.equal(result.panorama, result.expected, 'Panorama ' + label);
+                assert.equal(result.panoramaThreshold, result.expectedThreshold, 'Panorama threshold ' + label);
                 assert.equal(result.subheader, 'Last');
-                assert.equal(!!result.threshold, !!result.expectedThreshold);
+                assert.equal(result.threshold, result.expectedThreshold, 'Dashboard threshold ' + label);
             }
+            await assertNoPageErrors(page);
             await context.close();
         }
-        console.log('Dashboard and Panorama values respect table formatting in en-US and de-DE; thresholds retain raw values.');
+        console.log('PASS: Dashboard and Panorama values respect table formatting in en-US and de-DE; thresholds retain raw values.');
     } finally {
         await browser.close();
     }

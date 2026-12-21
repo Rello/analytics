@@ -195,9 +195,16 @@ class StorageService {
 
 		// get all reports for the dataset and evaluate their thresholds for push notifications
 		if ($error === 0) {
-			foreach ($this->ReportService->reportsForDataset($datasetId) as $report) {
-				$validateResult = $this->ThresholdService->validate($report['id'], $dimension1, $dimension2, $value, $insert);
-				if ($validateResult !== null) $validate = $validateResult;
+			try {
+				foreach ($this->ReportService->reportsForDataset($datasetId) as $report) {
+					$validateResult = $this->ThresholdService->validate($report['id'], $dimension1, $dimension2, $value, $insert);
+					if ($validateResult !== null) $validate = $validateResult;
+				}
+			} catch (\Exception $e) {
+				// The row was already stored. Preserve its count so batch callers refresh the reports.
+				$error = 1;
+				$errorMessage = 'Threshold evaluation failed after saving data';
+				$this->logger->error($errorMessage, ['datasetId' => $datasetId, 'exception' => $e]);
 			}
 		}
 
@@ -209,6 +216,7 @@ class StorageService {
 		];
 		if ($errorMessage !== '') {
 			$result['message'] = $errorMessage;
+			$result['invalidNumber'] = $value === false;
 		}
 		return $result;
 	}

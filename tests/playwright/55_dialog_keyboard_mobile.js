@@ -4,14 +4,12 @@
  */
 
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser} = require('./browser');
 const {buildScenarioConfig, ensureAnalyticsLoaded, createCapture} = require('./common');
 const config = buildScenarioConfig('55');
 
 (async () => {
-    const browser = await chromium.launch({headless: config.headless,
-        args: new URL(config.baseUrl).hostname === 'localhost' ? ['--host-resolver-rules=MAP localhost host.docker.internal'] : [],
-    });
+    const browser = await launchBrowser();
     const page = await browser.newPage({viewport: config.viewport});
     const capture = createCapture(page, config);
     const errors = [];

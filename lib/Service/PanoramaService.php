@@ -260,10 +260,10 @@ class PanoramaService {
 	 * @throws Exception
 	 */
 	public function deleteByUser(string $userId) {
+		// Nextcloud clears the deleted user's tags independently of the current session.
 		$panoramas = $this->PanoramaMapper->indexByUser($userId);
 		foreach ($panoramas as $panorama) {
 			$this->ShareService->deleteSharesByItem(ShareService::SHARE_ITEM_TYPE_PANORAMA, $panorama['id']);
-			$this->setFavorite($panorama['id'], 'false');
 		}
 		return $this->PanoramaMapper->deleteByUser($userId);
 	}

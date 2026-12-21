@@ -10,120 +10,98 @@ use OCA\Analytics\Service\VariableService;
 use OCA\Analytics\Storage\DatasetStorageResolver;
 use OCA\Analytics\Db\FlexibleStorageMapper;
 use OCA\Analytics\Exception\FlexibleStorageException;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IDateTimeFormatter;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 class ThresholdServiceTest extends TestCase {
-	/**
-	 * @dataProvider validationData
-	 */
-	public function testValidate(array $thresholds, array $dataset, $dimension1, $dimension2, $value, $expectedNotification)
-	{
-        $thresholdMapper = $this->createMock(ThresholdMapper::class);
-        $thresholdMapper->method('getSevOneThresholdsByReport')->willReturn($thresholds);
-
-        $reportMapper = $this->createMock(ReportMapper::class);
-        $reportMapper->method('read')->willReturn($dataset);
-
-		$notification = $this->createMock(NotificationManager::class);
-		if ($expectedNotification) {
-			$notification->expects($this->once())->method('triggerNotification');
-		} else {
-			$notification->expects($this->never())->method('triggerNotification');
-		}
-
-		$datasetMapper = $this->createMock(\OCA\Analytics\Db\DatasetMapper::class);
-		$dateFormatter = $this->createMock(IDateTimeFormatter::class);
-
-		$variableService = new VariableService(
+	private function createService(ThresholdMapper $thresholds, ReportMapper $reports, NotificationManager $notifications, ?FlexibleStorageMapper $storage = null): ThresholdService {
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('now')->willReturn(new \DateTimeImmutable('2026-03-11 13:47:23'));
+		$variables = new VariableService(
 			new NullLogger(),
-			$datasetMapper,
-			$dateFormatter
+			$this->createMock(\OCA\Analytics\Db\DatasetMapper::class),
+			$this->createMock(IDateTimeFormatter::class),
+			$clock
 		);
 
-		$service = new ThresholdService(
+		return new ThresholdService(
 			new NullLogger(),
-			$thresholdMapper,
-			$notification,
-			$reportMapper,
-			$variableService,
+			$thresholds,
+			$notifications,
+			$reports,
+			$variables,
 			new FakeL10N(),
 			$this->createMock(DatasetStorageResolver::class),
-			$this->createMock(FlexibleStorageMapper::class)
+			$storage ?? $this->createMock(FlexibleStorageMapper::class)
 		);
-
-		// Call read to trigger variable replacement logic
-		//$this->assertSame($thresholds, $service->read(1));
-
-		$result = $service->validate($dataset['id'], $dimension1, $dimension2, $value);
-
-		// Assert whatever return value or side effects you need
-		if ($expectedNotification) {
-			$this->assertSame('Threshold value met', $result);
-		} else {
-			$this->assertNull($result);
-		}
 	}
 
-	public function validationData()
-	{
+	/** @dataProvider validationData */
+	public function testValidate(string $option, string $target, $input, ?string $expectedTarget, string $owner = 'u1'): void {
+		$thresholds = $this->createMock(ThresholdMapper::class);
+		$thresholds->expects($this->once())->method('getSevOneThresholdsByReport')->with(42)->willReturn([
+			['id' => 17, 'dimension' => 0, 'option' => $option, 'target' => $target, 'user_id' => $owner],
+		]);
+		$reports = $this->createMock(ReportMapper::class);
+		$reports->method('read')->with(42)->willReturn([
+			'id' => 42, 'name' => 'Report A', 'user_id' => 'u1', 'dimension1' => 'Reading', 'dimension2' => 'Region', 'value' => 'Total',
+		]);
+		$notifications = $this->createMock(NotificationManager::class);
+		if ($expectedTarget === null) {
+			$notifications->expects($this->never())->method('triggerNotification');
+		} else {
+			$notifications->expects($this->once())->method('triggerNotification')->with(
+				NotificationManager::SUBJECT_THRESHOLD, 42, 17,
+				['report' => 'Report A', 'subject' => 'Reading', 'rule' => $option, 'value' => $expectedTarget],
+				'u1'
+			);
+		}
+
+		$result = $this->createService($thresholds, $reports, $notifications)->validate(42, $input, 'West', 25);
+		$this->assertSame($expectedTarget === null ? null : 'Threshold value met', $result);
+	}
+
+	public static function validationData(): array {
 		return [
-			// Threshold
-			// Report Metadata
-			// Data row column1;column2;value
-			// expected true/false
-			'Numeric Value GT' => [
-				[['id' => 1, 'dimension' => 0, 'option' => 'GT', 'target' => '10', 'user_id' => 'u1']],
-				['id' => 1, 'name' => 'Report A', 'dimension1' => 'amount', 'dimension2' => '', 'value' => ''],
-				15, 15, 25,
-				true,
-			],
-			'Date equal %today%' => [
-				[['id' => 1, 'dimension' => 0, 'option' => 'GT', 'target' => '%today%', 'user_id' => 'u1']],
-				['id' => 1, 'name' => 'Report A', 'dimension1' => 'amount', 'dimension2' => '', 'value' => ''],
-				date('YYYY-m-d'), 15, 25,
-				true,
-			],
-			'String GT true' => [
-				[['id' => 1, 'dimension' => 0, 'option' => 'GT', 'target' => 'ABB', 'user_id' => 'u1']],
-				['id' => 1, 'name' => 'Report A', 'dimension1' => 'amount', 'dimension2' => '', 'value' => ''],
-				'ABC', 15, 25,
-				true,
-			],
-			'String GT false' => [
-				[['id' => 1, 'dimension' => 0, 'option' => 'GT', 'target' => 'ABD', 'user_id' => 'u1']],
-				['id' => 1, 'name' => 'Report A', 'dimension1' => 'amount', 'dimension2' => '', 'value' => ''],
-				'ABC', 15, 25,
-				false,
-			],
-			'LT no notification' => [
-				[['id' => 1, 'dimension' => 0, 'option' => 'LT', 'target' => '10', 'user_id' => 'u1']],
-				['id' => 1, 'name' => 'Report A', 'dimension1' => 'amount', 'dimension2' => '', 'value' => ''],
-				'20', '20', '20',
-				false,
-			],
-			'decimal true' => [
-				[['id' => 1, 'dimension' => 0, 'option' => 'GT', 'target' => '10', 'user_id' => 'u1']],
-				['id' => 1, 'name' => 'Report A', 'dimension1' => 'amount', 'dimension2' => '', 'value' => ''],
-				'10.11', 20, 20,
-				true,
-			],
-                        'decimal false' => [
-                                [['id' => 1, 'dimension' => 0, 'option' => 'LT', 'target' => '10', 'user_id' => 'u1']],
-                                ['id' => 1, 'name' => 'Report A', 'dimension1' => 'amount', 'dimension2' => '', 'value' => ''],
-                                '10.11', 20, 20,
-                                false,
-                        ],
-                        'thousands comma' => [
-                                [['id' => 1, 'dimension' => 0, 'option' => 'GT', 'target' => '5000', 'user_id' => 'u1']],
-                                ['id' => 1, 'name' => 'Report A', 'dimension1' => 'amount', 'dimension2' => '', 'value' => ''],
-                                '6,063', 20, 20,
-                                true,
-                        ],
-                        // Add more scenarios here …
-                ];
-        }
+			'numeric greater than' => ['GT', '10', 15, '10'],
+			'date equal to today' => ['EQ', '%today%', '2026-03-11', '2026-03-11'],
+			'date before today' => ['EQ', '%today%', '2026-03-10', null],
+			'strictly later excludes today' => ['GT', '%today%', '2026-03-11', null],
+			'strictly later includes tomorrow' => ['GT', '%today%', '2026-03-12', '2026-03-11'],
+			'foreign threshold ignored' => ['EQ', '%today%', '2026-03-11', null, 'u2'],
+			'string match' => ['GT', 'ABB', 'ABC', 'ABB'],
+			'string mismatch' => ['GT', 'ABD', 'ABC', null],
+			'numeric less than mismatch' => ['LT', '10', '20', null],
+			'decimal match' => ['GT', '10', '10.11', '10'],
+			'decimal mismatch' => ['LT', '10', '10.11', null],
+			'thousands comma' => ['GT', '5000', '6,063', '5000'],
+		];
+	}
+
+	public function testFlexibleDateThresholdMatchesOnlyTodayForTheReportOwner(): void {
+		$reports = $this->createMock(ReportMapper::class);
+		$reports->method('reportsForDataset')->with(7)->willReturn([['id' => 42, 'name' => 'Report A', 'user_id' => 'u1']]);
+		$storage = $this->createMock(FlexibleStorageMapper::class);
+		$storage->method('getColumns')->with(7)->willReturn([['ref' => 'c_5', 'name' => 'Reading date']]);
+		$thresholds = $this->createMock(ThresholdMapper::class);
+		$thresholds->method('getSevOneThresholdsByReport')->with(42)->willReturn([
+			['id' => 17, 'source_column_ref' => 'c_5', 'option' => 'EQ', 'target' => '%today%', 'user_id' => 'u1'],
+			['id' => 18, 'source_column_ref' => 'c_5', 'option' => 'EQ', 'target' => '%today%', 'user_id' => 'u2'],
+		]);
+		$notifications = $this->createMock(NotificationManager::class);
+		$notifications->expects($this->once())->method('triggerNotification')->with(
+			NotificationManager::SUBJECT_THRESHOLD, 42, 17,
+			['report' => 'Report A', 'subject' => 'Reading date', 'rule' => 'EQ', 'value' => '2026-03-11'],
+			'u1'
+		);
+
+		$this->createService($thresholds, $reports, $notifications, $storage)->validateFlexibleRecords(7, [
+			['values' => ['c_5' => '2026-03-10'], 'insert' => true],
+			['values' => ['c_5' => '2026-03-11'], 'insert' => false],
+		]);
+	}
 
 	public function testCreateRejectsUnownedReport(): void {
 		$thresholdMapper = $this->createMock(ThresholdMapper::class);

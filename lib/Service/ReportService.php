@@ -383,11 +383,11 @@ class ReportService {
 	 * @throws Exception
 	 */
 	public function deleteByUser(string $userId) {
+		// Nextcloud clears the deleted user's tags. The current session may belong to an admin or be absent.
 		$reports = $this->ReportMapper->indexByUser($userId);
 		foreach ($reports as $report) {
 			$this->ShareService->deleteSharesByItem(ShareService::SHARE_ITEM_TYPE_REPORT, $report['id']);
 			$this->ThresholdMapper->deleteThresholdByReport($report['id']);
-			$this->setFavorite($report['id'], 'false');
 			$this->ReportMapper->delete($report['id']);
 		}
 		return true;

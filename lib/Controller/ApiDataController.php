@@ -315,36 +315,53 @@ class ApiDataController extends ApiController {
 	#[CORS]
 	public function addDataV4(int $datasetId) {
 		$datasetId = $this->getDatasetIdFromRoute($datasetId);
-		$message = 'No -data- parameter';
 		$params = $this->request->getParams();
 		$datasetMetadata = $this->DatasetService->readOwn($datasetId);
 
 		$response = $this->deriveMaintenancePossible($datasetMetadata);
 		if ($response !== true) return $response;
+		if (!is_array($params['data'] ?? null) || $params['data'] === []) {
+			return $this->requestResponse(false, self::MISSING_PARAM, 'data required');
+		}
 
-		$insert = $update = 0;
+		// V4 writes each row independently. Refresh completed writes even if a later row fails.
+		$written = 0;
+		$errorCode = null;
+		$errorMessage = null;
 		foreach ($params['data'] as $dataArray) {
-
+			if (!is_array($dataArray)) {
+				$errorCode ??= self::MISSING_PARAM;
+				$errorMessage ??= 'Invalid data row';
+				break;
+			}
 			$dimension1 = $this->deriveParameterNames($dataArray, $datasetMetadata, 'dimension1');
 			$dimension2 = $this->deriveParameterNames($dataArray, $datasetMetadata, 'dimension2');
 			$value = $this->deriveParameterNames($dataArray, $datasetMetadata, 'value');
 
-			if (!empty($this->errors)) {
-				return $this->requestResponse(false, self::MISSING_PARAM, implode(',', $this->errors));
+			if ($this->errors || !is_scalar($dimension1) || !is_scalar($dimension2) || !is_scalar($value) || is_bool($value)) {
+				$errorCode ??= self::MISSING_PARAM;
+				$errorMessage ??= $this->errors ? implode(',', $this->errors) : 'Invalid data row';
+				break;
 			}
 
 			$action = $this->StorageService->update($datasetId, $dimension1, $dimension2, $value, null, null, null, false);
-			$insert = $insert + $action['insert'];
-			$update = $update + $action['update'];
-
-			$message = 'Data update successful';
+			if ($action['error'] !== 0) {
+				$errorCode ??= !empty($action['invalidNumber']) ? self::MISSING_PARAM : self::UNKNOWN;
+				$errorMessage ??= $action['message'] ?? 'Storage operation failed';
+			}
+			$written += $action['insert'] + $action['update'];
 		}
-		if ($insert > 0 || $update > 0) {
+		if ($written > 0) {
 			$this->ReportService->increaseVersionByDataset($datasetId);
 			$this->DatasetService->provider($datasetId);
 		}
-
-		return $this->requestResponse(true, Http::STATUS_OK, $message);
+		if ($errorCode !== null) {
+			if ($written > 0) {
+				$errorMessage .= " ($written row(s) written)";
+			}
+			return $this->requestResponse(false, $errorCode, $errorMessage);
+		}
+		return $this->requestResponse(true, Http::STATUS_OK, 'Data update successful');
 	}
 
 	/**
@@ -418,7 +435,9 @@ class ApiDataController extends ApiController {
 
 			$option = $condition['option'] ?? null;
 			$value = $condition['value'] ?? null;
-			if (!is_string($option) || !in_array($option, $allowedOptions, true) || !is_string($value)) {
+			if (!is_string($option) || !in_array($option, $allowedOptions, true)
+				|| !is_string($value) || trim($value, " '\t\n\r") === ''
+				|| (in_array($option, ['IN', 'NOTIN'], true) && trim($value, " ',;\t\n\r") === '')) {
 				$this->errors[] = 'valid filter required';
 				return null;
 			}
@@ -501,9 +520,7 @@ class ApiDataController extends ApiController {
 				'message' => $message
 			];
 		}
-		$response = new DataResponse();
-		$response->setData($array)->render();
-		return $response;
+		return new DataResponse($array);
 	}
 	// curl -u USER:APP_PASSWORD -d '{"data":[{"dimension1": "%currentDate%", "dimension2": "%currentTime%", "value": "2"}]}' -X POST -H "Content-Type: application/json" https://cloud.example/apps/analytics/api/4.0/data/DATASET_ID/add
 }

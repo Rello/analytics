@@ -25,20 +25,20 @@ class StartOfDay extends TimedJob
     )
     {
         parent::__construct($time);
-        $this->setInterval(60 * 10); // Check every 10 minutes to ensure it hits the 15 min window once
+        $this->setInterval(60 * 10);
         $this->logger = $logger;
         $this->DataloadService = $DataloadService;
     }
 
     public function run($arguments)
     {
-        $currentTime = new \DateTime(); // Current time
-        $startOfDay = new \DateTime('today 00:00:00'); // Start of the day
-        $endOfFirst15Minutes = (clone $startOfDay)->modify('+15 minutes'); // End of first 15 minutes of the day
+        $now = $this->time->now()->getTimestamp();
+        $windowStart = strtotime('today', $now);
 
-        if ($currentTime >= $startOfDay && $currentTime <= $endOfFirst15Minutes) {
+        // A second poll in the same 15-minute window must not load the data twice.
+        if ($now < $windowStart + 15 * 60 && $this->getLastRun() < $windowStart) {
             $this->logger->debug('Analytics Dataload - Start of day');
-            $this->DataloadService->executeBySchedule('s');
+            $this->DataloadService->executeBySchedule('b');
         }
     }
 

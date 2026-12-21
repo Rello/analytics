@@ -5,14 +5,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const {closeScenario, createReportFixture} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
   clickFirst,
   createCapture,
   ensureAnalyticsLoaded,
-  openOrCreateStoredReport,
   openNavigationEntryMenu,
   attachPageIssueListeners,
   waitForIdle,
@@ -70,7 +70,7 @@ async function setReportFavorite(page, name, shouldBeFavorite) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -82,11 +82,9 @@ async function setReportFavorite(page, name, shouldBeFavorite) {
     steps.push('open analytics');
     await ensureAnalyticsLoaded(page, config);
 
-    steps.push(process.env.REPORT_NAME ? 'open or reuse shared report' : 'create report for favorites regression');
-    const reportAction = await openOrCreateStoredReport(page, reportName, 'Navigation favorites regression');
-    steps.push(`report ${reportAction}`);
+    steps.push('create an independent favorites report');
+    await createReportFixture(page, reportName, {seed: true});
 
-    steps.push('ensure report starts as non-favorite');
     await setReportFavorite(page, reportName, false);
 
     steps.push('favorite report from navigation menu');
@@ -120,7 +118,7 @@ async function setReportFavorite(page, name, shouldBeFavorite) {
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -145,6 +143,6 @@ async function setReportFavorite(page, name, shouldBeFavorite) {
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

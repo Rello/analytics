@@ -3,11 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {randomUUID} = require('node:crypto');
+const {uploadFileFixture, deleteFileFixture} = require('./fixtures/files');
+const {launchBrowser} = require('./browser');
 const {buildScenarioConfig, ensureAnalyticsLoaded, createCapture} = require('./common');
-const config = buildScenarioConfig('json-picker');
+const config = buildScenarioConfig('39');
 (async () => {
-    const browser = await chromium.launch({headless: config.headless});
+    const browser = await launchBrowser();
     const page = await browser.newPage({viewport: config.viewport});
     const capture = createCapture(page, config);
     const errors = [];
@@ -17,23 +19,17 @@ const config = buildScenarioConfig('json-picker');
             console.error('JSON browse HTTP', response.status());
         }
     });
-    const name = 'analytics-json-picker-' + Date.now() + '.json';
+    const name = 'analytics-json-picker-' + randomUUID() + '.json';
     const fixture = {
         'by-channel': {stable: 381081, enterprise: 113, beta: 1282, daily: 0},
         records: [{name: 'First', detail: {count: 0}, active: false}, {name: 'Second', detail: {count: 5}, active: true, extra: 7}],
         empty: [], 'unsafe/key': 12, '<unsafe>': 5,
         many: Object.fromEntries(Array.from({length: 55}, (_, i) => ['key' + i, i]))
     };
-    let uploaded = false;
+    let uploaded;
     try {
         await ensureAnalyticsLoaded(page, config);
-        const code = await page.evaluate(async ({name, fixture, user}) => {
-            const response = await fetch(OC.generateUrl('/remote.php/dav/files/') + encodeURIComponent(user) + '/' + name,
-                {method: 'PUT', headers: OCA.Analytics.headers(), body: JSON.stringify(fixture)});
-            return response.status;
-        }, {name, fixture, user: config.user});
-        assert.ok([201, 204].includes(code), 'Upload fixture: ' + code);
-        uploaded = true;
+        uploaded = await uploadFileFixture(page, name, JSON.stringify(fixture), 'application/json');
         await page.locator('#newReportButton').click();
         await page.locator('#newMenuReport').click();
         await page.locator('#wizardNewTemplateOwnReport').click();
@@ -114,13 +110,15 @@ const config = buildScenarioConfig('json-picker');
         assert.equal(await page.getByRole('button', {name:'Apply selection', exact:true}).isDisabled(), true);
         await page.keyboard.press('Escape');
         assert.deepEqual(errors, []);
-        console.log('PASS: live local JSON browse and parser preview, array fields, cancel, pagination, empty groups, mobile, external picker (mocked response), invalid JSON');
     } catch (error) {
         await capture('failure');
         throw error;
     } finally {
-        if (uploaded) await page.evaluate(async ({name, user}) => fetch(OC.generateUrl('/remote.php/dav/files/') + encodeURIComponent(user) + '/' + name,
-            {method:'DELETE', headers:OCA.Analytics.headers()}), {name, user:config.user});
-        await browser.close();
+        try {
+            if (uploaded) await deleteFileFixture(page, uploaded);
+        } finally {
+            await browser.close();
+        }
     }
+    console.log('PASS: live local JSON browse and parser preview, array fields, cancel, pagination, empty groups, mobile, external picker (mocked response), invalid JSON');
 })().catch(error => {console.error(error); process.exitCode = 1;});

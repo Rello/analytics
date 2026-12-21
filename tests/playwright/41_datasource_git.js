@@ -5,7 +5,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-const { chromium } = require('playwright');
+const {closeScenario, trackReportCreation} = require('./fixtures/reports');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
@@ -22,7 +23,7 @@ const config = buildScenarioConfig('41');
 const reportName = buildUniqueName('Playwright Git Datasource', process.env.GIT_REPORT_NAME);
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -63,7 +64,8 @@ const reportName = buildUniqueName('Playwright Git Datasource', process.env.GIT_
     await clickFirst(page, ['#wizardNext'], 'wizard next to visualization');
     await clickFirst(page, ['#chartBar', 'label[for="chartBar"]'], 'bar chart');
     await clickFirst(page, ['#chartTable', 'label[for="chartTable"]'], 'table chart combination');
-    await clickFirst(page, ['#wizardNewCreate', 'button:has-text("Create")'], 'wizard create');
+    await trackReportCreation(page, () =>
+      clickFirst(page, ['#wizardNewCreate', 'button:has-text("Create")'], 'wizard create'));
     await waitForIdle(page, 25000);
 
     steps.push('verify created report');
@@ -108,7 +110,7 @@ const reportName = buildUniqueName('Playwright Git Datasource', process.env.GIT_
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -133,6 +135,6 @@ const reportName = buildUniqueName('Playwright Git Datasource', process.env.GIT_
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

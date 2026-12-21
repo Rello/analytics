@@ -36,7 +36,16 @@ class FlexibleStorageServiceTest extends TestCase {
         ], true);
     }
 
-	public function testTimeAggregationRunsBeforePaginationWithoutFloatConversion(): void {
+	public static function monthlyPages(): array {
+		return [
+			'first month retains decimal precision' => [0, [['2026-01-01', 'North', '99999999999999999999.3']]],
+			'offset skips one whole month' => [1, [['2026-02-01', 'South', '3']]],
+			'after the final month' => [2, []],
+		];
+	}
+
+	/** @dataProvider monthlyPages */
+	public function testTimeAggregationRunsBeforePaginationWithoutFloatConversion(int $offset, array $expected): void {
 		$service = $this->createService([
 			['c_1' => '2026-01-01 00:00:00', 'c_2' => 'North', 'c_3' => '99999999999999999999.1000000000'],
 			['c_1' => '2026-01-15 00:00:00', 'c_2' => 'North', 'c_3' => '0.2000000000'],
@@ -49,9 +58,10 @@ class FlexibleStorageServiceTest extends TestCase {
 			'measures' => [['column' => 'c_3', 'aggregation' => 'sum']],
 			'timeAggregation' => ['column' => 'c_1', 'grouping' => 'month', 'mode' => 'summation'],
 			'limit' => 1,
+			'offset' => $offset,
 		], true);
 
-		$this->assertSame([['2026-01-01', 'North', '99999999999999999999.3']], $result['data']);
+		$this->assertSame($expected, $result['data']);
 		$this->assertSame(2, $result['queryProcessing']['totalAfterProcessing']);
 		$this->assertTrue($result['queryProcessing']['timeAggregation']);
 	}
@@ -255,7 +265,8 @@ class FlexibleStorageServiceTest extends TestCase {
 			['2026-01-01', 'North', '12.00', '5.00', 'last', 'ignored'],
 		], false);
 
-		$this->assertSame(['2026-01-01', 'North', '12', '5'], array_values($written));
+		ksort($written);
+		$this->assertSame([1 => '2026-01-01', 2 => 'North', 3 => '12', 4 => '5'], $written);
 		$this->assertSame(1, $result['insert']);
 		$this->assertSame(0, $result['update']);
 	}
@@ -264,7 +275,9 @@ class FlexibleStorageServiceTest extends TestCase {
 	private function createService(array $rows): FlexibleStorageService {
 		$storageMapper = $this->createMock(FlexibleStorageMapper::class);
 		$storageMapper->method('getColumns')->with(7)->willReturn($this->columns());
-		$storageMapper->method('query')->willReturn($rows);
+		$storageMapper->expects($this->once())->method('query')
+			->with(7, $this->anything(), $this->anything(), [], true, 0, 0)
+			->willReturn($rows);
 		return $this->createServiceWithMapper($storageMapper, $this->createMock(ReportMapper::class));
 	}
 

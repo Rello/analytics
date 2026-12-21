@@ -5,8 +5,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+const {closeScenario} = require('./fixtures/reports');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const {launchBrowser} = require('./browser');
 const {
   buildScenarioConfig,
   buildUniqueName,
@@ -45,7 +46,7 @@ async function openTranslateMenu(page, label) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: config.headless });
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: config.viewport });
   const issues = [];
   const steps = [];
@@ -83,11 +84,11 @@ async function openTranslateMenu(page, label) {
     steps.push('translate report labels to german');
     const translateAvailable = await openTranslateMenu(page, 'translate menu');
     if (!translateAvailable) {
-      issues.push('warn:Translate option is disabled in this environment');
       steps.push('translate option unavailable in this environment');
       const result = {
         scriptId: config.scriptId,
-        status: 'WARN',
+        status: issues.length ? 'FAIL' : 'SKIP',
+        reason: 'Translate option is disabled in this environment',
         baseUrl: config.baseUrl,
         finalUrl: page.url(),
         reportName,
@@ -95,6 +96,7 @@ async function openTranslateMenu(page, label) {
         issues,
       };
       console.log(JSON.stringify(result, null, 2));
+      if (issues.length) process.exitCode = 1;
       return;
     }
     const languages = await page.locator('#translateLanguage option').evaluateAll(options => options.map(option => option.value));
@@ -117,7 +119,7 @@ async function openTranslateMenu(page, label) {
 
     const result = {
       scriptId: config.scriptId,
-      status: issues.length ? 'WARN' : 'PASS',
+      status: issues.length ? 'FAIL' : 'PASS',
       baseUrl: config.baseUrl,
       finalUrl: page.url(),
       reportName,
@@ -142,6 +144,6 @@ async function openTranslateMenu(page, label) {
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = 1;
   } finally {
-    await browser.close();
+    await closeScenario(page, browser);
   }
 })();

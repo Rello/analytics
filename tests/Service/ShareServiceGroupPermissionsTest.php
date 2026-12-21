@@ -16,18 +16,23 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class ShareServiceGroupPermissionsTest extends TestCase {
-	public function testChildrenInheritPermissionsFromUserAndGroupShares(): void {
-		foreach (['report', 'panorama'] as $itemType) {
-			foreach ([ShareService::SHARE_TYPE_USER, ShareService::SHARE_TYPE_GROUP] as $shareType) {
-				foreach (['1', '2', null] as $permissions) {
-					$service = $this->buildService($itemType, $shareType, $permissions);
-					$child = $itemType === 'report' ? $service->getSharedReport(11) : $service->getSharedPanorama(11);
-					$this->assertSame($permissions === null ? 1 : (int)$permissions, $child['permissions']);
-					$this->assertSame(ShareService::SHARE_TYPE_GROUP, $child['isShare']);
-					$this->assertSame('owner', $child['user_id']);
-				}
+	public static function inheritedPermissions(): iterable {
+		foreach (['report', 'panorama'] as $item) {
+			foreach (['user' => ShareService::SHARE_TYPE_USER, 'group' => ShareService::SHARE_TYPE_GROUP] as $type => $share) {
+				yield "$item / $type / read" => [$item, $share, '1', 1];
+				yield "$item / $type / update" => [$item, $share, '2', 2];
+				yield "$item / $type / default to read" => [$item, $share, null, 1];
 			}
 		}
+	}
+
+	/** @dataProvider inheritedPermissions */
+	public function testChildrenInheritPermissionsFromUserAndGroupShares(string $itemType, int $shareType, ?string $permissions, int $expected): void {
+		$service = $this->buildService($itemType, $shareType, $permissions);
+		$child = $itemType === 'report' ? $service->getSharedReport(11) : $service->getSharedPanorama(11);
+		$this->assertSame($expected, $child['permissions']);
+		$this->assertSame(ShareService::SHARE_TYPE_GROUP, $child['isShare']);
+		$this->assertSame('owner', $child['user_id']);
 	}
 
 	public function testDirectShareRetainsItsPermissions(): void {
