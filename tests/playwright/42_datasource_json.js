@@ -14,7 +14,7 @@ const {
   buildScenarioConfig,
   buildUniqueName,
   clickFirst,
-  closeAnalyticsDialog,
+  closePreviewDialog,
   createCapture,
   ensureAnalyticsLoaded,
   fillRequired,
@@ -71,7 +71,7 @@ const dataloadName = 'json';
 
     await capture('datasource_json');
 
-    await closeAnalyticsDialog(page);
+    await closePreviewDialog(page);
 
     steps.push('cleanup json dataload');
     await deleteCreatedDataload();

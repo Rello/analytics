@@ -640,10 +640,9 @@ Object.assign(OCA.Analytics.Datasource = {
             if (input.id !== 'dataSourceType') options[input.id] = input.value;
         }
         const controller = new AbortController();
-        OCA.Analytics.Notification.htmlDialogInitiate(
-            t('analytics', 'Data preview'), OCA.Analytics.Notification.dialogClose
+        const dialog = OCA.Analytics.Notification.htmlDialogInitiate(
+            t('analytics', 'Data preview'), null, {closeOnly: true}
         );
-        const dialog = document.getElementById('analyticsDialogContainer');
         dialog._analyticsDialogCleanup = () => controller.abort();
         try {
             const response = await fetch(OC.generateUrl('apps/analytics/data'), {

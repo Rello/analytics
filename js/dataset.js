@@ -631,8 +631,7 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
         if (document.getElementById('testrunCheckbox').checked) {
             mode = 'simulate';
             OCA.Analytics.Notification.htmlDialogInitiate(
-                t('analytics', 'Data source simulation'),
-                OCA.Analytics.Notification.dialogClose,
+                t('analytics', 'Data source simulation'), null, {closeOnly: true}
             );
         } else {
             mode = 'execute';

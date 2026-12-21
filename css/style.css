@@ -1567,6 +1567,10 @@ button.analytics-options:focus-visible {
     animation: analyticsDialogEnter .25s ease-out;
 }
 
+.analyticsDialog:has(.datasourcePreview) {
+    width: 800px;
+}
+
 .analyticsDialog--enhanced {
     width: min(1080px, calc(100% - 32px));
     height: min(820px, calc(100% - 32px));

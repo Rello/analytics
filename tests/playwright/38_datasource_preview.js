@@ -4,7 +4,7 @@
  */
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./browser');
-const {buildScenarioConfig, buildUniqueName, ensureAnalyticsLoaded, createCapture, openReportBasicSettings} = require('./common');
+const {buildScenarioConfig, buildUniqueName, closePreviewDialog, ensureAnalyticsLoaded, createCapture, openReportBasicSettings} = require('./common');
 const {closeScenario, fixtureApi, trackFixture} = require('./fixtures/reports');
 const config = buildScenarioConfig('38');
 (async () => {
@@ -60,7 +60,8 @@ const config = buildScenarioConfig('38');
         await page.locator('.datasourcePreviewRaw summary').click();
         assert.deepEqual(JSON.parse(await page.locator('#simulationData').innerText()).data, [['Germany', 83073100]]);
         await capture('sidebar_unsaved_preview');
-        await page.locator('#analyticsDialogBtnClose').click();
+        await closePreviewDialog(page);
+        assert.equal(await page.locator('#dataSourceOptions #offset').inputValue(), '59');
         await page.route('**/apps/analytics/data', route => route.fulfill({json:{error:'Preview failure <unsafe>', data:[], rawdata:'broken,<unsafe>'}}));
         await page.locator('#datasourcePreviewButton').click();
         await page.getByRole('alert').filter({hasText:'Preview failure <unsafe>'}).waitFor();

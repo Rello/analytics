@@ -319,6 +319,7 @@ OCA.Analytics.Notification = {
         documentationUrl: null,
         leadingAction: null,
         showActions: true,
+        closeOnly: false,
     },
 
     closeExistingDialog: function () {
@@ -390,10 +391,15 @@ OCA.Analytics.Notification = {
 
     /**
      * @param {string} header Popup header as text
-     * @param callback Callback function of the OK button
+     * @param {Function|null} callback Handler for OK, ignored in close-only dialogs
+     * @param {object} [options] Dialog layout and actions
+     * @param {boolean} [options.closeOnly] Show only Close in the action row
+     * @returns {HTMLElement} The active dialog
      */
     htmlDialogInitiate: function (header, callback, options = {}) {
         const dialogOptions = OCA.Analytics.Notification.normalizeDialogOptions(options);
+        // TRANSLATORS: Verb: dismiss the dialog.
+        const closeLabel = t('analytics', 'Close');
 
         OCA.Analytics.Notification.closeExistingDialog();
         document.body.insertAdjacentHTML('beforeend',
@@ -401,7 +407,7 @@ OCA.Analytics.Notification = {
             + '<div id="analyticsDialogContainer" aria-labelledby="analyticsDialogHeader" class="analyticsDialog'
             + (dialogOptions.variant === 'enhanced' ? ' analyticsDialog--enhanced' : '')
             + '">'
-            + '<button type="button" class="analyticsDialogClose" id="analyticsDialogBtnClose" aria-label="' + t('analytics', 'Close') + '"></button>'
+            + '<button type="button" class="analyticsDialogClose" id="analyticsDialogBtnClose" aria-label="' + closeLabel + '"></button>'
             + '<div class="analyticsDialogHeaderWrap">'
             + '<div class="analyticsDialogHeader"><span class="analyticsDialogHeaderIcon"></span><span id="analyticsDialogHeader" style="margin-left: 10px;"></span></div>'
             + '<span id="analyticsDialogGuidance" class="userGuidance analyticsDialogGuidance"></span>'
@@ -421,8 +427,11 @@ OCA.Analytics.Notification = {
                             + '</button>'
                             : ''
                     )
-                    + '<button type="button" class="button analyticsSecondary" id="analyticsDialogBtnCancel">' + t('analytics', 'Cancel') + '</button>'
-                    + '<button type="button" class="button analyticsPrimary" id="analyticsDialogBtnGo">' + t('analytics', 'OK') + '</button>'
+                    + (dialogOptions.closeOnly ? '' :
+                        '<button type="button" class="button analyticsSecondary" id="analyticsDialogBtnCancel">' + t('analytics', 'Cancel') + '</button>')
+                    + '<button type="button" class="button analyticsPrimary" id="analyticsDialogBtnGo">'
+                    + (dialogOptions.closeOnly ? closeLabel : t('analytics', 'OK'))
+                    + '</button>'
                     + '</div>'
                     : ''
             )
@@ -435,14 +444,18 @@ OCA.Analytics.Notification = {
 
         document.getElementById("analyticsDialogBtnClose").addEventListener("click", OCA.Analytics.Notification.dialogClose);
         if (dialogOptions.showActions) {
-            document.getElementById("analyticsDialogBtnCancel").addEventListener("click", OCA.Analytics.Notification.dialogClose);
-            document.getElementById("analyticsDialogBtnGo").addEventListener("click", callback);
+            if (!dialogOptions.closeOnly) {
+                document.getElementById("analyticsDialogBtnCancel").addEventListener("click", OCA.Analytics.Notification.dialogClose);
+            }
+            document.getElementById("analyticsDialogBtnGo").addEventListener("click",
+                dialogOptions.closeOnly ? OCA.Analytics.Notification.dialogClose : callback);
         }
 
         if (dialogOptions.showActions && dialogOptions.leadingAction) {
             document.getElementById('analyticsDialogBtnLeading').addEventListener('click', dialogOptions.leadingAction.onClick);
         }
         OCA.Analytics.Dialog.activate(dialogContainer, OCA.Analytics.Notification.dialogClose);
+        return dialogContainer;
     },
 
     htmlDialogUpdate: function (content, guidance, options = null) {
@@ -514,8 +527,9 @@ OCA.Analytics.Notification = {
             ? dialogOptions.documentationUrl
             : null;
         dialogOptions.showActions = dialogOptions.showActions !== false;
+        dialogOptions.closeOnly = dialogOptions.closeOnly === true;
 
-        if (!dialogOptions.leadingAction || typeof dialogOptions.leadingAction.onClick !== 'function') {
+        if (dialogOptions.closeOnly || !dialogOptions.leadingAction || typeof dialogOptions.leadingAction.onClick !== 'function') {
             dialogOptions.leadingAction = null;
         }
 

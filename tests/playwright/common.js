@@ -661,6 +661,14 @@ async function assertSimulationData(page, expectedText) {
   }
 }
 
+async function closePreviewDialog(page) {
+  const dialog = page.locator('#analyticsDialogContainer');
+  const actions = dialog.locator('.analyticsDialogButtonrow button');
+  assert.deepEqual(await actions.allTextContents(), ['Close']);
+  await actions.click();
+  await dialog.waitFor({state: 'detached'});
+}
+
 async function closeAnalyticsDialog(page) {
   await clickFirst(
     page,
@@ -729,6 +737,7 @@ module.exports = {
   ensureStoredReportWithDefaultData,
   chooseLocalFile,
   closeAnalyticsDialog,
+  closePreviewDialog,
   assertSimulationData,
   dismissToast,
   dismissAnalyticsOnboarding,
