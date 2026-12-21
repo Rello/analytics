@@ -34,13 +34,6 @@ class ApiConfigurationControllerTest extends TestCase {
 		$request->method('getParams')->willReturn($params);
 		return new ApiConfigurationController('analytics', $request, $service, $this->createMock(DatasetController::class));
 	}
-	public function testInvalidColumnPositionReturnsSourceWidth(): void {
-		$api = $this->createMock(ApiConfigurationService::class);
-		$api->method('saveReport')->willThrowException(new \OCA\Analytics\Exception\ColumnPositionException('Invalid position', 12));
-		$response = $this->controller($api)->updateReport(7);
-		$this->assertSame(400, $response->getStatus());
-		$this->assertSame(12, $response->getData()['error']['details']['columnCount']);
-	}
 	public function testUrlIdentityWinsAndNativeObjectsArePassedUnmodified(): void {
 		$api = $this->createMock(ApiConfigurationService::class);
 		$options = ['elements' => ['line' => ['tension' => 0.37]]];

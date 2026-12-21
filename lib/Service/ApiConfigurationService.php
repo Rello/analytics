@@ -42,7 +42,10 @@ class ApiConfigurationService {
 		if ($id === null) $this->check(array_key_exists('name', $input), 'name is required');
 		$old = $id === null ? [] : $this->ownReport($id);
 		$r = array_replace(['name' => '', 'subheader' => '', 'parent' => 0, 'type' => 2, 'dataset' => 0, 'visualization' => 'ct', 'chart' => 'column', 'refresh' => 0, 'dimension1' => 'Object', 'dimension2' => 'Date', 'value' => 'Value'], $old, $input);
-		$this->textFields($r, ['name', 'subheader', 'dimension1', 'dimension2', 'value', 'visualization', 'chart']);
+		$this->textFields($r, ['name', 'subheader', 'dimension1', 'dimension2', 'value', 'chart']);
+		if (array_key_exists('visualization', $input)) {
+			$this->check(in_array($input['visualization'], ['chart', 'table', 'ct'], true), 'Invalid visualization. Use chart, table or ct.');
+		}
 		if (array_key_exists('refresh', $input)) $this->integer($input['refresh'], 'refresh');
 		foreach (['parent', 'type', 'dataset'] as $key) $this->integer($r[$key], $key);
 		$this->check($r['type'] !== DatasourceController::DATASET_TYPE_GROUP, 'Expected a report');

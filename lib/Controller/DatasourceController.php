@@ -9,7 +9,6 @@
 namespace OCA\Analytics\Controller;
 
 use OCA\Analytics\Datasource\DatasourceEvent;
-use OCA\Analytics\Exception\ColumnPositionException;
 use OCA\Analytics\Datasource\ExternalCsv;
 use OCA\Analytics\Datasource\ExternalJson;
 use OCA\Analytics\Datasource\Github;
@@ -31,9 +30,6 @@ use Psr\Log\LoggerInterface;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 
 class DatasourceController extends Controller {
-	public const REPORT_CREATE = 'create';
-	public const REPORT_UPDATE = 'update';
-
 	private $logger;
 	private $GithubService;
 	private $ExternalCsvService;
@@ -152,7 +148,7 @@ class DatasourceController extends Controller {
 	/**
 	 * Validate submitted datasource options against the current user's template.
 	 */
-	public function encodeOptionsForStorage(int $datasourceId, mixed $options, bool $fromExport = false, ?string $reportOperation = null): string {
+	public function encodeOptionsForStorage(int $datasourceId, mixed $options, bool $fromExport = false): string {
 		if ($options !== null && !is_string($options)) {
 			throw new \InvalidArgumentException($this->l10n->t('Invalid data source options'));
 		}
@@ -173,81 +169,31 @@ class DatasourceController extends Controller {
 				}
 			}
 		}
-		$decoded = $this->validateOptions($datasourceId, $decoded, $reportOperation);
+		$this->validateOptions($datasourceId, $decoded);
 		foreach ($decoded as $key => $value) {
 			$decoded[$key] = htmlspecialchars((string)$value, ENT_NOQUOTES, 'UTF-8');
 		}
 		return json_encode($decoded, JSON_THROW_ON_ERROR);
 	}
 
-	private function validateOptions(int $datasourceId, array $options, ?string $reportOperation = null): array {
+	private function validateOptions(int $datasourceId, array $options): void {
 		foreach ($options as $value) {
 			if ($value !== null && !is_scalar($value)) {
 				throw new \InvalidArgumentException($this->l10n->t('Invalid data source options'));
 			}
 		}
 		if (in_array($datasourceId, [self::DATASET_TYPE_GROUP, self::DATASET_TYPE_INTERNAL_DB], true)) {
-			return $options;
+			return;
 		}
 		$datasource = $this->getDatasources($datasourceId)[$datasourceId] ?? null;
 		if ($datasource === null) {
 			throw new \InvalidArgumentException($this->l10n->t('The selected data source is unavailable'));
 		}
-		$template = $datasource->getTemplate();
-		foreach ($template as $field) {
+		foreach ($datasource->getTemplate() as $field) {
 			if (in_array($field['type'] ?? null, ['valueList', 'tf'], true) && array_key_exists($field['id'], $options)) {
 				$this->validateValueList($field, $options[$field['id']]);
 			}
 		}
-
-		if ($reportOperation !== null && !$this->getOwnDatasources($datasourceId)) {
-			foreach ($template as $field) {
-				if (($field['type'] ?? null) === 'columnPicker') {
-					$options = $this->validateReportColumns($datasource, $options, $field['id'], $reportOperation);
-				}
-			}
-		}
-		return $options;
-	}
-
-	private function validateReportColumns($datasource, array $options, string $picker, string $operation): array {
-		$selection = (string)($options[$picker] ?? '');
-		if ($selection === '') {
-			return $options;
-		}
-		// Pickers can also contain fixed text. Only positional tokens need a header lookup.
-		$tokens = str_getcsv($selection, ',', '"', '\\');
-		$positions = array_filter($tokens, static fn ($token) => is_numeric($token) || (int)$token !== 0);
-		if (!$positions) {
-			return $options;
-		}
-
-		// Read the full header as the current user, without a cached or projected result.
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			throw new \InvalidArgumentException($this->l10n->t('Invalid data source options'));
-		}
-		$probe = $options;
-		unset($probe[$picker], $probe['cacheKey']);
-		$probe['user_id'] = $user->getUID();
-		try {
-			$result = $datasource->readData($probe);
-		} catch (\Exception $e) {
-			throw new \InvalidArgumentException($this->l10n->t('Could not read data source columns'), 0, $e);
-		}
-		if (!empty($result['error']) || !is_array($result['header'] ?? null) || !$result['header']) {
-			throw new \InvalidArgumentException($this->l10n->t('Could not read data source columns'));
-		}
-		$last = count($result['header']);
-		foreach ($positions as $position) {
-			if (!ctype_digit(trim($position)) || (int)$position < 1 || (int)$position > $last) {
-				throw new ColumnPositionException($this->l10n->t('Select column positions from 1 to %d.', [$last]), $last);
-			}
-		}
-		if ($operation === self::REPORT_CREATE && count($tokens) === 1 && (int)$tokens[0] < $last) {
-			$options[$picker] = $selection . ',' . $last;
-		}
-		return $options;
 	}
 
 	private function validateValueList(array $field, mixed $value): void {

@@ -8,7 +8,6 @@ namespace OCA\Analytics\Controller;
 
 use OCA\Analytics\Service\ApiConfigurationService;
 use OCA\Analytics\Exception\FlexibleStorageException;
-use OCA\Analytics\Exception\ColumnPositionException;
 use OCP\AppFramework\OCSController;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -157,9 +156,6 @@ class ApiConfigurationController extends OCSController {
 			return new DataResponse($e->toResponse(), $e->getHttpStatus());
 		} catch (\InvalidArgumentException|\JsonException $e) {
 			$error = ['code' => 'INVALID_CONFIGURATION', 'message' => $e->getMessage()];
-			if ($e instanceof ColumnPositionException) {
-				$error['details'] = ['columnCount' => $e->columnCount];
-			}
 			return new DataResponse(['error' => $error], 400);
 		}
 	}

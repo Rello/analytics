@@ -214,8 +214,7 @@ class ReportService {
 		$dimension1,
 		$dimension2,
 		$value,
-		$addReport = null,
-		bool $applyColumnDefaults = true
+		$addReport = null
 	): int {
 		if ($type === DatasourceController::DATASET_TYPE_GROUP) {
 			$parent = 0;
@@ -226,7 +225,7 @@ class ReportService {
 		if ($dataset < 0 || ($type !== DatasourceController::DATASET_TYPE_INTERNAL_DB && $dataset !== 0)) {
 			return 0;
 		}
-		$link = $this->datasourceController->encodeOptionsForStorage((int)$type, $link, reportOperation: $applyColumnDefaults ? DatasourceController::REPORT_CREATE : null);
+		$link = $this->datasourceController->encodeOptionsForStorage((int)$type, $link);
 		if ($type === DatasourceController::DATASET_TYPE_INTERNAL_DB && $dataset === 0) { // New dataset
 			$dataset = $this->DatasetService->create($name, $dimension1, $dimension2, $value);
 		} else if ($type === DatasourceController::DATASET_TYPE_INTERNAL_DB && $dataset !== 0) {
@@ -348,7 +347,7 @@ class ReportService {
 		if (empty($report) || !$this->isValidParent($parent, $reportId)) {
 			return false;
 		}
-		$options = $this->datasourceController->encodeOptionsForStorage((int)$report['type'], $options, reportOperation: DatasourceController::REPORT_UPDATE);
+		$options = $this->datasourceController->encodeOptionsForStorage((int)$report['type'], $options);
 
 		return $this->ReportMapper->update($reportId, $name, $subheader, $parent, $options, $visualization, $chart, $chartoptions, $dataoptions, $dimension1, $dimension2, $value);
 	}
@@ -551,7 +550,7 @@ class ReportService {
 				$dataset = $this->DatasetService->create($name, $dimension1, $dimension2, $value);
 			}
 		}
-		$reportId = $this->create($name, $subheader, $parent, $type, $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value, applyColumnDefaults: false);
+		$reportId = $this->create($name, $subheader, $parent, $type, $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value);
 		$this->updateOptions($reportId, $chartoptions, $dataoptions, $filteroptions, $tableoptions);
 		$report = $this->ReportMapper->readOwn($reportId);
 		$datasetId = $report['dataset'];

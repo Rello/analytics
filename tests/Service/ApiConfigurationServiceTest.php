@@ -45,6 +45,7 @@ class ApiConfigurationServiceTest extends TestCase {
 
 	public function testRenameOnlyUsesNativeRename(): void {
 		$this->report['chart'] = 'areaSt100';
+		$this->report['visualization'] = 'legacy';
 		$this->reports->method('read')->willReturn($this->report);
 		$this->reports->expects($this->once())->method('rename')->with(1, 'Edited')->willReturn(true);
 		$this->reports->expects($this->never())->method('update');
@@ -70,16 +71,26 @@ class ApiConfigurationServiceTest extends TestCase {
 	}
 
 	/** @dataProvider invalidReports */
-	public function testInvalidReportFailsBeforeAnyWrite(array $input): void {
+	public function testInvalidReportFailsBeforeAnyWrite(array $input, ?int $id = 1): void {
 		$this->reports->method('read')->willReturn($this->report);
+		$this->reports->expects($this->never())->method('create');
 		$this->reports->expects($this->never())->method('update');
+		$this->reports->expects($this->never())->method('updateOptions');
 		$this->db->expects($this->never())->method('beginTransaction');
 		$this->expectException(\InvalidArgumentException::class);
-		$this->api->saveReport($input, 1);
+		$this->api->saveReport($input, $id);
 	}
 
 	public static function invalidReports(): array {
-		return [[['name' => []]], [['chartoptions' => 'function(){}']], [['type' => 0]], [['dataset' => 77]], [['chart' => []]], [['refresh' => -1]], [['link' => ['auth' => ['nested']]]], [['unknown' => true]]];
+		return [
+			[['name' => []]], [['chartoptions' => 'function(){}']], [['type' => 0]], [['dataset' => 77]],
+			[['chart' => []]], [['refresh' => -1]], [['link' => ['auth' => ['nested']]]], [['unknown' => true]],
+			'create with invalid mode' => [['name' => 'Test', 'visualization' => 'invalid'], null],
+			'mode only' => [['visualization' => 'invalid']],
+			'mode with details' => [['visualization' => 'invalid', 'subheader' => 'Changed']],
+			'empty mode' => [['visualization' => '']],
+			'null mode' => [['visualization' => null]],
+		];
 	}
 
 	public function testChartAndOptionsUseNativeOptionsUpdate(): void {
@@ -184,13 +195,15 @@ class ApiConfigurationServiceTest extends TestCase {
 		$this->api->savePanorama(['name' => 'Native', 'pages' => $pages]);
 	}
 
-	public function testSourceCreationPassesSettingsDirectlyToNativeCreate(): void {
-		$this->reports->expects($this->once())->method('create')->with('Native', '', 0, 6, 0, '{"auth":"PRIVATE"}', 'ct', 'column', 'Object', 'Date', 'Revenue')->willReturn(1);
+	public function testRegisteredSourceSettingsPassUnchangedToNativeCreate(): void {
+		$link = ['auth' => 'PRIVATE', 'columns' => '2'];
+		$this->reports->expects($this->once())->method('create')->with('Native', '', 0, 9942, 0, json_encode($link), 'ct', 'column', 'Object', 'Date', 'Revenue')->willReturn(1);
 		$this->reports->expects($this->never())->method('update');
 		$this->reports->expects($this->never())->method('updateOptions');
 		$this->reports->expects($this->never())->method('updateRefresh');
-		$this->reports->method('read')->willReturn($this->report);
-		$this->api->saveReport(['name' => 'Native', 'type' => 6, 'value' => 'Revenue', 'link' => ['auth' => 'PRIVATE']]);
+		$this->reports->method('read')->willReturn(array_replace($this->report, ['type' => 9942, 'link' => json_encode($link)]));
+		$result = $this->api->saveReport(['name' => 'Native', 'type' => 9942, 'value' => 'Revenue', 'link' => $link]);
+		$this->assertSame($link, (array)$result['link']);
 	}
 
 	public function testReportCreationKeepsExistingImplicitDatasetBehaviour(): void {

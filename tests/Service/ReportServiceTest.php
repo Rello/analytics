@@ -111,19 +111,6 @@ class ReportServiceTest extends TestCase {
 		], JSON_THROW_ON_ERROR));
 	}
 
-	public function testNewReportStoresDefaultedColumnSelection(): void {
-		$source = '{"columns":"2"}';
-		$defaulted = '{"columns":"2,11"}';
-		$datasources = $this->createMock(DatasourceController::class);
-		$datasources->expects($this->once())->method('encodeOptionsForStorage')
-			->with(9942, $source, false, DatasourceController::REPORT_CREATE)->willReturn($defaulted);
-		$reports = $this->createMock(ReportMapper::class);
-		$reports->expects($this->once())->method('create')
-			->with('Regions', '', 0, 9942, 0, $defaulted)->willReturn(71);
-		$service = $this->createReportService($reports, $this->createMock(DatasetService::class), $datasources);
-		$this->assertSame(71, $service->create('Regions', '', 0, 9942, 0, $source, 'table', 'column', '', '', ''));
-	}
-
 	public function testImportWritesValidatedDataLoadOptions(): void {
 		$reports = $this->createMock(ReportMapper::class);
 		$reports->method('create')->willReturn(71);
@@ -136,8 +123,8 @@ class ReportServiceTest extends TestCase {
 		$encoded = '{"hasHeader":"true","link":"A &amp; B.csv"}';
 		$datasources = $this->createMock(DatasourceController::class);
 		$datasources->method('encodeOptionsForStorage')->willReturnMap([
-			[1, $options, true, null, $encoded],
-			[2, '{}', false, null, '{}'],
+			[1, $options, true, $encoded],
+			[2, '{}', false, '{}'],
 		]);
 		$loads = $this->createMock(DataloadMapper::class);
 		$loads->expects($this->once())->method('create')->with(11, 1)->willReturn(12);
@@ -235,7 +222,7 @@ class ReportServiceTest extends TestCase {
 		$reportMapper->expects($this->never())->method('update');
 		$datasourceController = $this->createMock(DatasourceController::class);
 		$datasourceController->expects($this->once())->method('encodeOptionsForStorage')
-			->with(DatasourceController::DATASET_TYPE_LOCAL_CSV, $options, false, DatasourceController::REPORT_UPDATE)
+			->with(DatasourceController::DATASET_TYPE_LOCAL_CSV, $options)
 			->willThrowException(new \InvalidArgumentException('Invalid source choice'));
 		$service = $this->createReportService($reportMapper, $this->createMock(DatasetService::class), $datasourceController);
 

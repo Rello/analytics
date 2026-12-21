@@ -145,12 +145,6 @@ passed as null to the existing service so it preserves them. Supplied filters us
 updates do not move a load between providers/datasets. Report `type` and `dataset`
 are also immutable after creation; live report creation requires `dataset:0`.
 
-For registered providers with a column picker, supply comma-separated one-based
-positions in the full Analytics header. Source field IDs are separate identifiers.
-Creating a report with a single dimension adds the last column as the measure.
-Updates preserve the supplied selection. Out-of-range positions return HTTP 400
-with the maximum valid position in `ocs.data.error.details.columnCount`.
-
 The new configuration endpoints use Nextcloud's standard request protection for
 POST, PUT and DELETE. OCS clients should send `OCS-APIRequest: true`. Browser
 sessions can also send a valid Nextcloud request token.
@@ -180,7 +174,8 @@ Reports accept string `name`, nullable `subheader`, `parent` (owned report folde
 `chart` (native Analytics chart name, default `column`), `refresh` (nonnegative seconds, default 0),
 `dimension1`, `dimension2`, `value` (column labels), and the four native option
 fields above. Stored report creation with `dataset:0` uses the existing service's
-implicit dataset creation. A nonzero dataset must be owned. The existing mapper
+implicit dataset creation. A nonzero dataset must be owned. Supplying an invalid
+`visualization` returns HTTP 400 without creating or changing a report. The existing mapper
 retains responsibility for database name truncation.
 Use `column` instead of `bar`; for a solid pie use `chart:"doughnut"` with
 `chartoptions:{"cutout":0}` instead of `chart:"pie"`. Provider IDs/options come from
@@ -264,7 +259,7 @@ PANORAMA=$(ocs -d "{\"name\":\"Revenue overview\",\"pages\":[{\"name\":\"Overvie
 ocs -X PUT -d "{\"pages\":[{\"name\":\"Reordered\",\"layoutId\":5,\"reports\":[{\"type\":0,\"value\":$REPORT2},{\"type\":0,\"value\":$REPORT1}]}]}" "$API/panoramas/$PANORAMA"
 ```
 
-The automated development scenario `tests/playwright/ocs_configuration.js` exercises
+The automated development scenario `tests/playwright/17_ocs_configuration.js` exercises
 these operations, flexible records/schema conflicts, explicit clearing, secret
 preservation, later-call failure and rendering/reload. Ordinary user authentication
 and permission checks are in `tests/integration/ocs-configuration-permissions.php`.

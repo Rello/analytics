@@ -3,17 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const {launchBrowser, assertNoPageErrors} = require('./browser');
 const {buildScenarioConfig, ensureAnalyticsLoaded, createCapture} = require('./common');
-const config = buildScenarioConfig('ocs-configuration');
+const {closeScenario, fixtureApi, trackFixture} = require('./fixtures/reports');
+const config = buildScenarioConfig('17');
 (async () => {
-    const browser = await chromium.launch({headless: config.headless,
-        args: ['--host-resolver-rules=MAP localhost host.docker.internal']});
+    const browser = await launchBrowser();
     const page = await browser.newPage({viewport: config.viewport});
     const capture = createCapture(page, config);
-    const created = {reports: [], datasets: [], panoramas: [], dataloads: []};
-    const errors = [];
-    page.on('pageerror', e => errors.push(e.message));
     const call = (path, method = 'GET', body) => page.evaluate(async ({path, method, body}) => {
         const r = await fetch(OC.generateUrl('/ocs/v2.php/apps/analytics/api/v1/' + path), {
             method, headers: Object.fromEntries([...OCA.Analytics.headers(), ['Accept', 'application/json']]),
@@ -29,15 +26,10 @@ const config = buildScenarioConfig('ocs-configuration');
     };
     const create = async (kind, body) => {
         const r = await ok(kind, 'POST', body);
-        assert.ok(Number(r.id) > 0, JSON.stringify(r));
-        created[kind].push(Number(r.id));
+        await trackFixture(page, kind.slice(0, -1), r.id);
         return r;
     };
-    const regular = (path, method = 'GET', body) => page.evaluate(async ({path, method, body}) => {
-        const r = await fetch(OC.generateUrl('/apps/analytics/' + path), {method,
-            headers: OCA.Analytics.headers(), body: body === undefined ? undefined : JSON.stringify(body)});
-        return r.json();
-    }, {path, method, body});
+    const regular = path => fixtureApi(page, path);
     try {
         await ensureAnalyticsLoaded(page, config);
         const providers = await ok('datasources');
@@ -63,9 +55,28 @@ const config = buildScenarioConfig('ocs-configuration');
         const options = {animation: {duration: 0}, elements: {line: {tension: 0.37}}};
         const r1 = await create('reports', {name: 'OCS chart', dataset: Number(d.id), chartoptions: options});
         const r2 = await create('reports', {name: 'OCS table', dataset: Number(d.id), visualization: 'table'});
+        const rejected = await call('reports', 'POST', {name: 'Invalid mode', dataset: Number(d.id), visualization: 'invalid'});
+        assert.equal(rejected.status, 400);
+        assert.equal(rejected.envelope.ocs.data.error.code, 'INVALID_CONFIGURATION');
+        const datasetReports = (await ok('reports')).filter(r => Number(r.dataset) === Number(d.id));
+        assert.deepEqual(datasetReports.map(r => Number(r.id)).sort(), [Number(r1.id), Number(r2.id)].sort());
+        const reportPath = 'reports/' + r1.id;
+        assert.equal(r1.visualization, 'ct');
+        for (const details of [{}, {subheader: 'Should not be saved'}]) {
+            const result = await call(reportPath, 'PUT', {visualization: 'invalid', ...details});
+            assert.equal(result.status, 400);
+            assert.equal(result.envelope.ocs.data.error.code, 'INVALID_CONFIGURATION');
+            assert.deepEqual(await ok(reportPath + '/configuration'), r1);
+        }
+        await ok(reportPath, 'PUT', {visualization: 'chart'});
+        assert.equal((await regular('report/' + r1.id)).visualization, 'chart');
+        await ok(reportPath, 'PUT', {visualization: 'ct', subheader: 'Both views'});
+        const combined = await regular('report/' + r1.id);
+        assert.equal(combined.visualization, 'ct');
+        assert.equal(combined.subheader, 'Both views');
+        assert.equal((await regular('report/' + r2.id)).visualization, 'table');
         const implicit = await create('reports', {name: 'OCS implicit dataset', type: 2, dataset: 0});
-        created.datasets.push(Number(implicit.dataset));
-        assert.ok(Number(implicit.dataset) > 0);
+        await trackFixture(page, 'dataset', implicit.dataset);
         const edited = await ok('reports/' + r1.id, 'PUT', {chart: 'line'});
         assert.deepEqual(edited.chartoptions, options);
         assert.equal(edited.dataset, Number(d.id));
@@ -93,7 +104,8 @@ const config = buildScenarioConfig('ocs-configuration');
         await ok('reports/' + live.id, 'PUT', {link: null});
         const clearedSource = JSON.parse((await regular('report/' + live.id)).link);
         assert.deepEqual(Object.keys(clearedSource), []);
-        const load = await create('dataloads', {name: 'OCS stored load', dataset: Number(d.id), datasource: 1, option: {link: '/test.csv', hasHeader: 'true'}});
+        // Deleting the test dataset also removes its dataloads.
+        const load = await ok('dataloads', 'POST', {name: 'OCS stored load', dataset: Number(d.id), datasource: 1, option: {link: '/test.csv', hasHeader: 'true'}});
         assert.equal((await ok('datasets/' + d.id + '/dataloads')).length, 1);
         await ok('dataloads/' + load.id, 'PUT', {name: 'OCS load renamed', schedule: 'e'});
         const savedLoads = await regular('dataload?datasetId=' + d.id);
@@ -137,13 +149,9 @@ const config = buildScenarioConfig('ocs-configuration');
         await capture('api-created-panorama-after-reload');
         const cleared = await ok('reports/' + r1.id, 'PUT', {chartoptions: null});
         assert.equal(cleared.chartoptions, null);
-        assert.deepEqual(errors, []);
-        console.log('PASS: individual OCS create/read/update, classic/flexible data, native option rendering/reload, source secret preservation/clear, schema conflict, and later-call failure.');
+        await assertNoPageErrors(page);
+        console.log('PASS: OCS configuration, visualization validation, classic/flexible data, rendering and reload, source settings and schema conflicts.');
     } finally {
-        // Deletion is deliberately outside the new OCS surface: use existing UI cleanup operations.
-        for (const [kind, path] of [['dataloads', 'dataload'], ['panoramas', 'panorama'], ['reports', 'report'], ['datasets', 'dataset']]) {
-            for (const id of created[kind].reverse()) await regular(path + '/' + id, 'DELETE').catch(() => {});
-        }
-        await browser.close();
+        await closeScenario(page, browser);
     }
 })().catch(e => {console.error(e); process.exit(1);});

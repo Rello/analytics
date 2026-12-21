@@ -6,7 +6,6 @@
 - Create and edit reports, datasets, data load configurations, and Panoramas through the OCS API, with datasource discovery, navigation groups, protected writes, and owner-only access to connection settings.
 
 ### Changed
-- New reports using another app’s column picker automatically include the last column as the measure when you select a single dimension.
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
 
 ### Fixed
@@ -18,7 +17,6 @@
 - Preserve Panorama filters and the columns used by scheduled deletions when migrating a user’s data.
 - Redirect visitors to sign in when a public report link has been revoked.
 - Finish removing Analytics data when an administrator deletes a user from the command line.
-- Report creation and editing now show the valid column range when a selection exceeds the columns available from another app.
 - Keep navigation sections and folders open when deleting a report, even if you also delete its dataset.
 - Keep the beginning of long navigation names visible when their writing direction differs from the interface.
 - Keep Quickstart labels readable in dark mode.

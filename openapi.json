@@ -2969,6 +2969,11 @@
           },
           "visualization": {
             "type": "string",
+            "enum": [
+              "chart",
+              "table",
+              "ct"
+            ],
             "description": "Native display mode: chart, table, or ct (chart and table). For a table-only report use visualization:\"table\", not chart:\"table\"."
           },
           "chart": {
