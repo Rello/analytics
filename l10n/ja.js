@@ -93,6 +93,7 @@ OC.L10N.register(
     "Average" : "平均",
     "Minimum" : "最小",
     "Maximum" : "最大",
+    "Count" : "件数",
     "None" : "なし",
     "Ascending" : "昇順",
     "Descending" : "降順",
