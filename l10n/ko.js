@@ -58,6 +58,7 @@ OC.L10N.register(
     "contains" : "다음을 포함함",
     "list of values" : "값 목록",
     "Columns" : "행",
+    "Average" : "평균",
     "Minimum" : "최소",
     "Maximum" : "최대",
     "Count" : "총수",

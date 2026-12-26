@@ -135,6 +135,7 @@ OC.L10N.register(
     "Delete folder" : "フォルダーを削除",
     "Save" : "保存する",
     "Discard" : "破棄",
+    "Import failed" : "インポートに失敗しました",
     "choose a layout" : "レイアウトを選択",
     "choose the content" : "コンテンツを選択",
     "Download" : "ダウンロード",
