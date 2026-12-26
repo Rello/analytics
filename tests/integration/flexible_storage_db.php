@@ -198,6 +198,25 @@ try {
 		throw new RuntimeException('Valid replacement did not store and publish both rows exactly once');
 	}
 
+	// Drivers may return DECIMAL(30,10) values as "1.0000000000".
+	$active = $mapper->createColumn($datasetId, [
+		'name' => 'Active', 'type' => 'boolean', 'role' => 'measure', 'position' => 4, 'nullable' => true, 'defaultAggregation' => 'sum',
+	]);
+	$service->upsertRecords($datasetId, 1, [
+		['values' => array_combine(array_column([...$columns, $active], 'ref'), ['2026-11-01', 'Spain', '1', '1', true])],
+		['values' => array_combine(array_column([...$columns, $active], 'ref'), ['2026-11-02', 'Spain', '1', '1', false])],
+	]);
+	foreach ([true, false] as $expected) {
+		$booleans = $service->query($datasetId, [
+			'aggregate' => false,
+			'columns' => [$active['ref']],
+			'filters' => [['column' => $active['ref'], 'operator' => 'EQ', 'value' => $expected]],
+		], true);
+		if ($booleans['data'] !== [[$expected]]) {
+			throw new RuntimeException('Stored boolean ' . var_export($expected, true) . ' was returned as ' . json_encode($booleans['data']));
+		}
+	}
+
 } finally {
 	if ($db->inTransaction()) {
 		$db->rollBack();

@@ -271,6 +271,90 @@ class FlexibleStorageServiceTest extends TestCase {
 		$this->assertSame(0, $result['update']);
 	}
 
+	public static function storedBooleans(): array {
+		return [
+			'integer' => [1, true],
+			'string' => ['1', true],
+			'short scale' => ['1.0', true],
+			'DECIMAL(30,10) true' => ['1.0000000000', true],
+			'false string' => ['0', false],
+			'DECIMAL(30,10) false' => ['0.0000000000', false],
+			'null' => [null, null],
+		];
+	}
+
+	/** @dataProvider storedBooleans */
+	public function testBooleanIsReadFromEveryDecimalRepresentation(mixed $stored, ?bool $expected): void {
+		$mapper = $this->createMock(FlexibleStorageMapper::class);
+		$mapper->method('getColumns')->willReturn($this->columnsWithBoolean());
+		$mapper->method('query')->willReturn([['record_id' => 1, 'c_5' => $stored]]);
+		$service = $this->createServiceWithMapper($mapper, $this->createMock(ReportMapper::class));
+
+		$result = $service->query(7, ['aggregate' => false, 'columns' => ['c_5']], true);
+
+		$this->assertSame([[$expected]], $result['data']);
+	}
+
+	public function testTimeAggregationSeparatesAndSortsBooleans(): void {
+		$rows = [
+			['c_1' => '2026-01-01 00:00:00', 'c_5' => '1.0000000000', 'c_3' => '1.0000000000'],
+			['c_1' => '2026-01-02 00:00:00', 'c_5' => '0.0000000000', 'c_3' => '10.0000000000'],
+			['c_1' => '2026-01-03 00:00:00', 'c_5' => '1.0000000000', 'c_3' => '100.0000000000'],
+			['c_1' => '2026-01-04 00:00:00', 'c_5' => null, 'c_3' => '1000.0000000000'],
+		];
+		$expected = [['2026-01-01', null, '1000'], ['2026-01-01', false, '10'], ['2026-01-01', true, '101']];
+		foreach (['ASC' => $expected, 'DESC' => array_reverse($expected)] as $direction => $data) {
+			$mapper = $this->createMock(FlexibleStorageMapper::class);
+			$mapper->method('getColumns')->willReturn($this->columnsWithBoolean());
+			$mapper->method('query')->willReturn($rows);
+			$service = $this->createServiceWithMapper($mapper, $this->createMock(ReportMapper::class));
+
+			$result = $service->query(7, [
+				'aggregate' => true,
+				'dimensions' => ['c_1', 'c_5'],
+				'measures' => [['column' => 'c_3', 'aggregation' => 'sum']],
+				'timeAggregation' => ['column' => 'c_1', 'grouping' => 'month'],
+				'sort' => [['column' => 'c_5', 'direction' => $direction]],
+			], true);
+
+			$this->assertSame($data, $result['data']);
+		}
+	}
+
+	public static function topNOnBoolean(): array {
+		return [
+			'without others' => ['top', 2, false, [[false, '10.0000000000'], [true, '101.0000000000']]],
+			'true and others' => ['top', 1, true, [[true, '101.0000000000'], ['others', '11']]],
+			'both and others' => ['top', 2, true, [[false, '10.0000000000'], [true, '101.0000000000'], ['others', '1.0000000000']]],
+			'null, false and others' => ['flop', 2, true, [[null, '1.0000000000'], [false, '10.0000000000'], ['others', '101.0000000000']]],
+			'others starting with a null sum' => ['top', 1, true, [[true, '101.0000000000'], ['others', '10']], null],
+		];
+	}
+
+	/** @dataProvider topNOnBoolean */
+	public function testTopNSortsByBooleanDimension(string $type, int $number, bool $others, array $expected, ?string $sumOfNull = '1.0000000000'): void {
+		foreach (['ASC' => $expected, 'DESC' => array_reverse($expected)] as $direction => $data) {
+			$mapper = $this->createMock(FlexibleStorageMapper::class);
+			$mapper->method('getColumns')->willReturn($this->columnsWithBoolean());
+			$mapper->method('query')->willReturn([
+				['c_5' => null, 'c_3' => $sumOfNull],
+				['c_5' => '0.0000000000', 'c_3' => '10.0000000000'],
+				['c_5' => '1.0000000000', 'c_3' => '101.0000000000'],
+			]);
+			$service = $this->createServiceWithMapper($mapper, $this->createMock(ReportMapper::class));
+
+			$result = $service->query(7, [
+				'aggregate' => true,
+				'dimensions' => ['c_5'],
+				'measures' => [['column' => 'c_3', 'aggregation' => 'sum']],
+				'topN' => ['dimension' => 'c_5', 'measure' => 'c_3', 'type' => $type, 'number' => $number, 'others' => $others],
+				'sort' => [['column' => 'c_5', 'direction' => $direction]],
+			], true);
+
+			$this->assertSame($data, $result['data']);
+		}
+	}
+
 	/** @param list<array<string,mixed>> $rows */
 	private function createService(array $rows): FlexibleStorageService {
 		$storageMapper = $this->createMock(FlexibleStorageMapper::class);
@@ -289,6 +373,11 @@ class FlexibleStorageServiceTest extends TestCase {
 			['id' => 3, 'ref' => 'c_3', 'name' => 'Revenue', 'type' => 'decimal', 'role' => 'measure', 'position' => 2, 'nullable' => true, 'defaultAggregation' => 'sum'],
 			['id' => 4, 'ref' => 'c_4', 'name' => 'Cost', 'type' => 'decimal', 'role' => 'measure', 'position' => 3, 'nullable' => true, 'defaultAggregation' => 'sum'],
 		];
+	}
+
+	/** @return list<array<string,mixed>> */
+	private function columnsWithBoolean(): array {
+		return [...$this->columns(), ['id' => 5, 'ref' => 'c_5', 'name' => 'Active', 'type' => 'boolean', 'role' => 'dimension', 'position' => 4, 'nullable' => true, 'defaultAggregation' => null]];
 	}
 
 	private function createServiceWithMapper(FlexibleStorageMapper $storageMapper, ReportMapper $reportMapper, ?ThresholdService $thresholdService = null): FlexibleStorageService {
