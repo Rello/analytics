@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Create and edit reports, datasets, data load configurations, and Panoramas through the OCS API, with datasource discovery, navigation groups, protected writes, and owner-only access to connection settings.
+
 ### Changed
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
 
