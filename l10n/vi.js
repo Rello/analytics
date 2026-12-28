@@ -142,6 +142,7 @@ OC.L10N.register(
     "Text" : "Văn bản",
     "Number" : "Số",
     "Appearance" : "Giao diện",
+    "Compact" : "Compact",
     "Advanced" : "Nâng cao",
     "Previous" : "Trước",
     "Next" : "Tiếp theo",

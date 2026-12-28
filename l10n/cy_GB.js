@@ -64,6 +64,7 @@ OC.L10N.register(
     "Automatic" : "Awtomatig",
     "Text" : "Testun",
     "Number" : "Rhif",
+    "Compact" : "Compact",
     "Advanced" : "Uwch",
     "Previous" : "Blaenorol",
     "Next" : "Nesaf",

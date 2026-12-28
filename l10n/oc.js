@@ -109,6 +109,7 @@ OC.L10N.register(
     "3" : "3",
     "4" : "4",
     "Appearance" : "Aparéncia",
+    "Compact" : "Compact",
     "Previous" : "Precedent",
     "Next" : "Seguent",
     "Templates" : "Modèls",

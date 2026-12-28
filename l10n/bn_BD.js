@@ -50,6 +50,7 @@ OC.L10N.register(
     "Password protection" : "Password protection",
     "Copy link" : "লিঙ্ক কপি করো",
     "Automatic" : "স্বয়ংক্রিয়",
+    "Compact" : "Compact",
     "Advanced" : "সুচারু",
     "Previous" : "পূর্ববর্তী",
     "Create" : "তৈরী কর"

@@ -263,6 +263,7 @@ OC.L10N.register(
     "3" : "3",
     "4" : "4",
     "Appearance" : "表示",
+    "Compact" : "Compact",
     "Swap" : "スワップ",
     "Advanced" : "高度な",
     "Raw data" : "未加工データ",

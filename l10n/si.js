@@ -41,6 +41,7 @@ OC.L10N.register(
     "Daily" : "දිනපතා",
     "Password protection" : "මුරපද ආරක්ෂාව",
     "Copy link" : "සබැඳිය පිටපත් කරන්න",
+    "Compact" : "Compact",
     "Previous" : "පෙර",
     "Create" : "සාදන්න"
 },

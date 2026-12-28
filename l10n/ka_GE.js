@@ -75,6 +75,7 @@ OC.L10N.register(
     "2" : "2",
     "3" : "3",
     "4" : "4",
+    "Compact" : "Compact",
     "Advanced" : "მოწინავე",
     "Previous" : "წინა",
     "Create" : "შექმნა"

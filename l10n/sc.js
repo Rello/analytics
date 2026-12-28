@@ -106,6 +106,7 @@ OC.L10N.register(
     "Text" : "Testu",
     "Currency" : "Divisa",
     "Appearance" : "Aspetu",
+    "Compact" : "Compact",
     "Advanced" : "Connoschèntzia avantzada",
     "Previous" : "Pretzedente",
     "Next" : "Imbeniente",

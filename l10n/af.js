@@ -66,6 +66,7 @@ OC.L10N.register(
     "Text" : "Teks",
     "Number" : "Getal",
     "3" : "3",
+    "Compact" : "Compact",
     "Advanced" : "Gevorderd",
     "Previous" : "Vorige",
     "Next" : "Volgende",

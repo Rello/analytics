@@ -44,6 +44,7 @@ OC.L10N.register(
     "Rename" : "பெயர்மாற்றம்",
     "Unshare" : "பகிரப்படாதது",
     "Password protection" : "Password protection",
+    "Compact" : "Compact",
     "Advanced" : "உயர்ந்த",
     "Previous" : "முன்தைய",
     "Create" : "உருவாக்குக"

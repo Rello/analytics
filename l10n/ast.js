@@ -211,6 +211,7 @@ OC.L10N.register(
     "4" : "4",
     "Calculated Columns" : "Columnes calculaes",
     "Appearance" : "Aspeutu",
+    "Compact" : "Compact",
     "Vertical axis" : "Exes verticales",
     "Raw data" : "Datos en bruto",
     "Previous" : "Anterior",

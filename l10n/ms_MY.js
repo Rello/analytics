@@ -98,6 +98,7 @@ OC.L10N.register(
     "Text" : "Teks",
     "Number" : "Nombor",
     "Appearance" : "Penampilan",
+    "Compact" : "Compact",
     "Advanced" : "Maju",
     "Previous" : "Sebelum",
     "Next" : "Seterusnya",

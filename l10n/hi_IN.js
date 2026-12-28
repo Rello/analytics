@@ -78,6 +78,7 @@ OC.L10N.register(
     "Text" : "टेक्स्ट",
     "Number" : "संख्या",
     "Appearance" : "दिखावट",
+    "Compact" : "Compact",
     "Previous" : "पिछला",
     "Next" : "आगे",
     "Templates" : "टेम्पलेट",

@@ -56,6 +56,7 @@ OC.L10N.register(
     "Password protection" : "Password protection",
     "Copy link" : "linki nüsxələ",
     "Automatic" : "Avtomatik",
+    "Compact" : "Compact",
     "Advanced" : "İrəliləmiş",
     "Previous" : "Əvvələ",
     "Create" : "Yarat"

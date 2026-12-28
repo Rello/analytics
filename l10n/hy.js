@@ -45,6 +45,7 @@ OC.L10N.register(
     "Unshare" : "Չկիսվել",
     "Password protection" : "Password protection",
     "Copy link" : "Պատճենել հղումը",
+    "Compact" : "Compact",
     "Previous" : "Նախորդ",
     "Create" : "Ստեղծել"
 },

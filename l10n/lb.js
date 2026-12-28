@@ -81,6 +81,7 @@ OC.L10N.register(
     "Automatic" : "Automatesch",
     "Text" : "Text",
     "Number" : "Zuel",
+    "Compact" : "Compact",
     "Advanced" : "Erweidert",
     "Previous" : "Zeréck",
     "Next" : "Weider",

@@ -295,6 +295,7 @@ OC.L10N.register(
     "3" : "3",
     "4" : "4",
     "Appearance" : "Apariencia",
+    "Compact" : "Compact",
     "Colors" : "Colores",
     "Advanced" : "Avanzado",
     "Vertical axis" : "Eje vertical",

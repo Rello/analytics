@@ -120,6 +120,7 @@ OC.L10N.register(
     "Display name" : "Display name",
     "Automatic" : "Automatic",
     "Text" : "Text",
+    "Compact" : "Compact",
     "Advanced" : "Advanced",
     "Raw data" : "Raw data",
     "Previous" : "წინა",

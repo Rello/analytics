@@ -86,6 +86,7 @@ OC.L10N.register(
     "Automatic" : "Aŭtomata",
     "Text" : "Teksto",
     "Number" : "Nombro",
+    "Compact" : "Compact",
     "Advanced" : "Progresinta",
     "Previous" : "Antaŭa",
     "Next" : "Posten",

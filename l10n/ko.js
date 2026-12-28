@@ -211,6 +211,7 @@ OC.L10N.register(
     "3" : "3",
     "4" : "4",
     "Appearance" : "외형",
+    "Compact" : "Compact",
     "Live preview" : "실시간 미리보기",
     "Advanced" : "고급",
     "Previous" : "이전",

@@ -63,6 +63,7 @@ OC.L10N.register(
     "Display name" : "Anv ardivink",
     "Automatic" : "Otomatek",
     "Text" : "Testenn",
+    "Compact" : "Compact",
     "Advanced" : "Araokadennet",
     "Next" : "War-lerc'h",
     "Create" : "Krouiñ"

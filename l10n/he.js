@@ -122,6 +122,7 @@ OC.L10N.register(
     "5" : "5",
     "6" : "6",
     "Appearance" : "מראה",
+    "Compact" : "Compact",
     "10" : "10",
     "100" : "100",
     "Advanced" : "מתקדם",

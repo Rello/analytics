@@ -68,6 +68,7 @@ OC.L10N.register(
     "Automatic" : "Automatic",
     "Text" : "Texto",
     "Number" : "Numero",
+    "Compact" : "Compact",
     "Previous" : "Previe",
     "Next" : "Proxime",
     "Create" : "Crear"
