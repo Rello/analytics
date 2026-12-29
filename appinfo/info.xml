@@ -54,6 +54,7 @@ Bring insights into everyday collaboration with Analytics in your Nextcloud work
     </commands>
     <settings>
         <admin>OCA\Analytics\Settings\Datasources</admin>
+        <admin>OCA\Analytics\Settings\Usage</admin>
         <admin-section>OCA\Analytics\Sections\Admin</admin-section>
     </settings>
     <activity>

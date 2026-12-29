@@ -16,10 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateSelection() {
         const all = form.elements.mode.value === 'all';
-        list.querySelectorAll('input').forEach(input => {
-            input.disabled = all;
-            if (all) input.checked = true;
-        });
+        form.querySelector('#analytics-review-options').hidden = all;
         form.querySelector('#analytics-count').textContent = t('analytics', '{selected} of {total} selected', {
             selected: list.querySelectorAll('input:checked').length,
             total: saved.sources.length,

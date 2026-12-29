@@ -61,20 +61,19 @@ async function save(ui) {
         const ui = admin.locator('#analytics-admin-datasources');
         await ui.locator('form').waitFor();
         const count = ui.locator('#analytics-count');
+        const options = ui.locator('#analytics-review-options');
         const total = initial.sources.length;
+        assert.ok(await options.isVisible());
         assert.equal(await count.innerText(), (total - 1) + ' of ' + total + ' selected');
         await admin.setViewportSize({width: 320, height: 720});
         assert.ok(await ui.evaluate(section => section.scrollWidth <= section.clientWidth));
         await admin.setViewportSize(config.viewport);
         await ui.locator('label[for="analytics-all"]').click();
-        assert.equal(await count.isVisible(), true);
-        assert.equal(await ui.locator('#analytics-sources input:disabled:checked').count(), total);
-        // Send a real pointer click even though Playwright detects the disabled control.
-        await ui.locator('label[for="analytics-source-3"]').click({force: true});
-        assert.equal(await ui.locator('#analytics-source-3').isChecked(), true);
-        assert.equal(await count.innerText(), total + ' of ' + total + ' selected');
+        assert.ok(await options.isHidden());
+        assert.ok(await ui.locator('#analytics-lifted').isVisible());
         assert.match(await ui.locator('#analytics-lifted').innerText(), /GitHub/);
         await ui.getByRole('button', {name: 'Cancel'}).click();
+        assert.ok(await options.isVisible());
         assert.equal(await ui.locator('#analytics-sources input:enabled').count(), total);
         assert.equal(await ui.locator('#analytics-source-3').isChecked(), false);
         assert.deepEqual(await read(), initial);
@@ -82,7 +81,8 @@ async function save(ui) {
         assert.deepEqual((await save(ui)).legacy, []);
         await admin.reload();
         await ui.locator('form').waitFor();
-        assert.equal(await ui.locator('#analytics-sources input:disabled:checked').count(), total);
+        assert.ok(await ui.locator('#analytics-all').isChecked());
+        assert.ok(await options.isHidden());
         await createCapture(admin, config)('enable_all');
         assert.ok((await fixtureApi(user, 'datasource/own')).datasources[3]);
 
@@ -118,9 +118,14 @@ async function save(ui) {
         await user.locator('#dataSourceOptions #link').fill('/' + filename);
 
         await ui.locator('label[for="analytics-review"]').click();
+        assert.ok(await options.isVisible());
         assert.equal(await ui.locator('#analytics-sources input:enabled:checked').count(), total);
         assert.equal(await count.innerText(), total + ' of ' + total + ' selected');
         await ui.locator('label[for="analytics-source-1"]').click();
+        await ui.locator('label[for="analytics-all"]').click();
+        assert.ok(await options.isHidden());
+        await ui.locator('label[for="analytics-review"]').click();
+        assert.equal(await ui.locator('#analytics-source-1').isChecked(), false);
         assert.equal(await count.innerText(), (total - 1) + ' of ' + total + ' selected');
         await createCapture(admin, config)('review');
         assert.equal((await save(ui)).mode, 'review');

@@ -46,10 +46,11 @@ storage script tests a real commit and removes its dataset in `finally`.
 ```sh
 docker exec -u www-data nc35-app-1 php /var/tmp/own_apps/analytics/tests/integration/flexible_storage_db.php
 docker exec -u www-data nc35-app-1 php /var/tmp/own_apps/analytics/tests/integration/scheduled-deletion.php
+docker exec -u www-data nc35-app-1 php /var/tmp/own_apps/analytics/tests/integration/admin-usage.php
 docker exec -u www-data nc35-app-1 php /var/tmp/own_apps/analytics/tests/integration/user-migration.php
 ```
 
-These cover SQL aggregation and replacement rollback, scheduled deletion and
+These cover SQL aggregation and replacement rollback, unmatched records in both storage modes, scheduled deletion and
 its surviving rows, and user export/import with new report and dimension IDs.
 
 ## UI Tests (Playwright)
@@ -93,6 +94,8 @@ Run `./tests/run-playwright.sh 57` separately with the local `nextcloud:35` imag
 This scenario changes settings for all users. The wrapper ignores the configured
 server and credentials, starts a disposable SQLite instance on a random loopback
 port and removes it on exit. The isolated group is excluded from normal suites.
+Run `./tests/run-playwright.sh 58` to check admin-only usage totals and dataset
+details on a disposable instance, or `./tests/run-playwright.sh isolated` for both.
 
 ### Isolation and results
 

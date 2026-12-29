@@ -21,6 +21,8 @@ return [
 
 		['name' => 'adminSettings#index', 'url' => '/admin/datasources', 'verb' => 'GET'],
 		['name' => 'adminSettings#update', 'url' => '/admin/datasources', 'verb' => 'PUT'],
+		['name' => 'adminUsage#index', 'url' => '/admin/usage', 'verb' => 'GET'],
+		['name' => 'adminUsage#datasets', 'url' => '/admin/usage/datasets', 'verb' => 'GET'],
 
 		// Report
 		['name' => 'report#index', 'url' => '/report', 'verb' => 'GET'],

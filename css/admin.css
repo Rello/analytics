@@ -37,7 +37,7 @@
 }
 
 #content .analyticsAdminSection .analyticsAdminIcon::before,
-#analytics-admin-datasources .analyticsPolicyNotice::before {
+.analyticsAdminSection .analyticsPolicyNotice::before {
     content: '';
     display: block;
     height: 100%;
@@ -49,6 +49,135 @@
 
 #analytics-admin-datasources .analyticsAdminIcon::before {
     mask-image: url('../img/dataset.svg');
+}
+
+#content #analytics-admin-usage {
+    max-width: 1040px;
+}
+
+#analytics-admin-usage .analyticsAdminIcon::before {
+    mask-image: url('../img/chartBar.svg');
+}
+
+#analytics-usage-overview {
+    container-type: inline-size;
+}
+
+#analytics-admin-usage dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0 0 20px;
+}
+
+@container (max-width: 560px) {
+    #analytics-admin-usage dl {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #analytics-admin-usage dl > div:first-child {
+        grid-column: 1 / -1;
+    }
+}
+
+#content #analytics-admin-usage dl > div {
+    display: block;
+    min-width: 0;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--color-background-hover);
+}
+
+#content #analytics-admin-usage :is(dt, dd) {
+    display: block;
+    float: none;
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    text-align: start;
+    line-height: 1.4;
+}
+
+#content #analytics-admin-usage dt {
+    color: var(--color-text-maxcontrast);
+}
+
+#content #analytics-admin-usage dd {
+    margin-top: 4px;
+    font-size: 22px;
+    font-weight: 700;
+}
+
+#content #analytics-admin-usage dd.analyticsReportTotal {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 12px;
+}
+
+#analytics-report-breakdown {
+    font-size: 13px;
+    font-weight: 400;
+}
+
+#analytics-admin-usage summary {
+    cursor: pointer;
+    margin-top: 16px;
+    padding-block: 10px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+#content .analyticsAdminSection .analyticsAdminTable {
+    overflow-x: auto;
+    margin-block: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+}
+
+#content .analyticsAdminSection .analyticsAdminTable table {
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+
+#content .analyticsAdminSection .analyticsAdminTable :is(th, td) {
+    white-space: normal;
+    padding: 10px 12px;
+    text-align: end;
+    min-width: 6rem;
+}
+
+#content .analyticsAdminSection .analyticsAdminTable th {
+    color: var(--color-text-maxcontrast);
+    font-weight: 600;
+    background: var(--color-background-hover);
+}
+
+#content .analyticsAdminSection .analyticsAdminTable tr + tr {
+    border-top: 1px solid var(--color-border);
+}
+
+#content .analyticsAdminSection .analyticsAdminTable tr > :first-child,
+#content .analyticsAdminSection details .analyticsAdminTable tr > :nth-child(2) {
+    text-align: start;
+    min-width: 8rem;
+}
+
+#content #analytics-admin-usage details td:nth-child(5) {
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+#content #analytics-admin-usage details tr > :last-child {
+    min-width: 4rem;
+}
+
+#analytics-admin-usage .analyticsOwnerWarning {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-error-text);
 }
 
 #content .analyticsAdminSection h2 {
@@ -171,7 +300,7 @@
     cursor: default;
 }
 
-#analytics-admin-datasources .analyticsPolicyNotice:not([hidden]),
+.analyticsAdminSection .analyticsPolicyNotice:not([hidden]),
 #analytics-admin-datasources #analytics-policy-error:not(:empty) {
     border-radius: 10px;
     background: var(--color-background-dark);
@@ -179,12 +308,12 @@
     margin-block: 16px;
 }
 
-#analytics-admin-datasources .analyticsPolicyNotice:not([hidden]) {
+.analyticsAdminSection .analyticsPolicyNotice:not([hidden]) {
     position: relative;
     padding-inline-start: 44px;
 }
 
-#analytics-admin-datasources .analyticsPolicyNotice::before {
+.analyticsAdminSection .analyticsPolicyNotice::before {
     position: absolute;
     inset-inline-start: 14px;
     top: 13px;
