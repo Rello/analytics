@@ -14,11 +14,17 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Psr\Log\NullLogger;
 
 class LocalSpreadsheetTest extends TestCase {
-	public function testListWorksheetNamesReadsSelectedWorkbook(): void {
+	private const WORKBOOK_MTIME = 1700000000;
+
+	private function workbookDatasource(int $reads = 1): LocalSpreadsheet {
 		$path = __DIR__ . '/../../vendor/phpoffice/phpspreadsheet/src/PhpSpreadsheet/Calculation/locale/Translations.xlsx';
-		$file = $this->createMock(\OCP\Files\File::class);
+		$file = $this->getMockBuilder(\OCP\Files\File::class)
+			->onlyMethods(['getStorage', 'getInternalPath'])
+			->addMethods(['getMTime'])
+			->getMock();
+		$file->method('getMTime')->willReturn(self::WORKBOOK_MTIME);
 		$file->method('getInternalPath')->willReturn('book.xlsx');
-		$file->method('getStorage')->willReturn(new class($path) {
+		$file->expects($this->once())->method('getStorage')->willReturn(new class($path) {
 			public function __construct(private string $path) {}
 			public function getLocalFile(string $internalPath): string { return $this->path; }
 		});
@@ -27,10 +33,34 @@ class LocalSpreadsheetTest extends TestCase {
 			public function get(string $path) { return $this->file; }
 		};
 		$root = $this->createMock(\OCP\Files\IRootFolder::class);
-		$root->expects($this->once())->method('getUserFolder')->with('u1')->willReturn($folder);
-		$datasource = new LocalSpreadsheet(new FakeL10N(), new NullLogger(), $root);
+		$root->expects($this->exactly($reads))->method('getUserFolder')->with('u1')->willReturn($folder);
+		return new LocalSpreadsheet(new FakeL10N(), new NullLogger(), $root);
+	}
 
+	public function testListWorksheetNamesReadsSelectedWorkbook(): void {
+		$datasource = $this->workbookDatasource();
 		$this->assertSame(['Excel Localisation', 'Excel Functions'], $datasource->listWorksheetNames('u1', '/reports/book.xlsx'));
+	}
+
+	public function testReadDataRefreshesCachedSpreadsheetsWithRoundedPercentagesOnce(): void {
+		$datasource = $this->workbookDatasource(2);
+		$options = [
+			'user_id' => 'u1',
+			'link' => '/reports/book.xlsx',
+			'sheet' => 'Excel Localisation',
+			'range' => 'C1:D2',
+		];
+		$options['cacheKey'] = 'lsx-v2-' . md5($options['link'] . '|' . self::WORKBOOK_MTIME);
+
+		$fresh = $datasource->readData($options);
+		$this->assertFalse($fresh['cache']['notModified']);
+		$this->assertNotSame($options['cacheKey'], $fresh['cache']['key']);
+		$this->assertNotEmpty($fresh['data']);
+
+		$options['cacheKey'] = $fresh['cache']['key'];
+		$cached = $datasource->readData($options);
+		$this->assertTrue($cached['cache']['notModified']);
+		$this->assertSame([], $cached['data']);
 	}
 
 	public function testValidateRangesRejectsOversizedRange(): void {

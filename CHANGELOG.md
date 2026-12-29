@@ -9,7 +9,8 @@
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
 
 ### Fixed
-- Preserve small percentages when importing spreadsheets instead of rounding them to zero.
+- Keep existing classic dataset rows when a replacement data load fails.
+- Preserve small percentages when importing spreadsheets and refresh cached reports that showed them as zero.
 - Return stored true values in flexible datasets as true, so that Boolean columns and reports that group or sort by them are correct.
 - Give datasource previews and data load simulations a consistent, responsive width and a single Close action.
 - Run start-of-day data loads on their saved schedule and prevent repeat runs within the same start-of-day or end-of-day window.
