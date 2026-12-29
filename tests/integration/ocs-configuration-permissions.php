@@ -89,10 +89,14 @@ try {
     $check($request($otherUid, 'datasets/' . $did . '/dataloads')[0] === 404, 'Shared report exposed dataload list');
     $check($request($otherUid, 'dataloads/' . $lid, 'PUT', ['option' => null])[0] === 404, 'Shared report allowed dataload writes');
     $check($request($uid, 'dataloads/' . $lid)[1]['option'] === $source, 'Saved owner settings changed');
-    $check($request($otherUid, 'reports/' . $rid)[0] === 200, 'Shared report is not readable');
+    [$status, $shared] = $request($otherUid, 'reports/' . $rid);
+    $check($status === 200 && $shared['name'] === $r['name'], 'Shared report is not readable');
+    $check(!array_key_exists('link', $shared), 'Shared metadata included connection settings');
     $check($request($otherUid, 'reports/' . $rid . '/configuration')[0] === 404, 'Shared report exposed source configuration');
     $check($request($otherUid, 'reports/' . $rid, 'PUT', ['name' => 'Denied'])[0] === 404, 'Shared report allowed owner writes');
     $check($request($otherUid, 'datasets/' . $did, 'PUT', ['name' => 'Denied'])[0] === 404, 'Shared report allowed dataset writes');
+    $check($request($uid, 'reports/' . $rid . '/configuration')[1]['name'] === $r['name'], 'Denied write changed the saved report');
+    $check($request($uid, 'datasets/' . $did)[1]['name'] === $d['name'], 'Denied write changed the saved dataset');
     $check($request($uid, 'reports/' . $rid, 'PUT', ['name' => 'Basic-auth updated'])[0] === 200, 'Basic-auth report update failed');
     $check($request($uid, 'reports/' . $rid . '/configuration')[1]['name'] === 'Basic-auth updated', 'Basic-auth read/update round trip failed');
     echo 'PASS: ' . $checks . " standard authentication and owner/shared/inaccessible checks.\n";

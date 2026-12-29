@@ -134,7 +134,7 @@ ARTIFACT_DIR=/work/tests/ui-artifacts/legacy-panorama \
 
 ## Generic OCS configuration API
 
-Run `./tests/run-unit.sh --filter 'ApiConfigurationServiceTest|ApiConfigurationControllerTest|ApiControllerTest|ReportServiceTest|DataloadServiceTest'` for request protection, native options, omitted fields, clearing, source secrets, invalid references, rollback and schema contracts.
+Run `./tests/run-unit.sh --filter 'ApiControllerTest|ApiConfigurationServiceTest|ReportServiceTest|DataloadServiceTest'` for OCS routes, request protection, native options, omitted fields, clearing, source secrets, invalid references, rollback and schema contracts.
 
 Run `./tests/run-playwright.sh 17` for isolated HTTP create/read/update operations across all resources, visualization validation, classic/flexible data, later-call failures and rendered/reloaded reports and Panoramas. It removes its own objects.
 
