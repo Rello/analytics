@@ -111,6 +111,25 @@ class ReportServiceTest extends TestCase {
 		], JSON_THROW_ON_ERROR));
 	}
 
+	public function testImportPreservesFractionalMeasuresAndThresholds(): void {
+		$reports = $this->createMock(ReportMapper::class);
+		$reports->method('create')->willReturn(71);
+		$reports->method('readOwn')->willReturn(['dataset' => 11]);
+		$datasets = $this->createMock(DatasetService::class);
+		$datasets->method('create')->willReturn(11);
+		$datasets->method('readOwn')->willReturn(['id' => 11]);
+		$thresholds = $this->createMock(ThresholdMapper::class);
+		$thresholds->expects($this->once())->method('create')->with(71, 2, '0.00032', 'GT');
+		$storage = $this->createMock(StorageMapper::class);
+		$storage->expects($this->once())->method('create')->with(11, 'A', 'B', '0.00033');
+		$service = $this->createReportService($reports, $datasets, thresholds: $thresholds, storage: $storage);
+		$this->assertSame(71, $service->import(null, json_encode([
+			'report' => ['type' => 2, 'link' => '{}'],
+			'data' => [['A', 'B', '0.00033']],
+			'threshold' => [['dimension' => 2, 'value' => '0.00032', 'option' => 'GT', 'severity' => 2]],
+		], JSON_THROW_ON_ERROR)));
+	}
+
 	public function testImportWritesValidatedDataLoadOptions(): void {
 		$reports = $this->createMock(ReportMapper::class);
 		$reports->method('create')->willReturn(71);
@@ -258,12 +277,12 @@ class ReportServiceTest extends TestCase {
 		$this->assertTrue($service->deleteByUser('removed'));
 	}
 
-	private function createReportService(ReportMapper $reportMapper, DatasetService $datasetService, ?DatasourceController $datasourceController = null, ?DataloadMapper $loads = null, ?\OCP\ITagManager $tags = null): ReportService {
+	private function createReportService(ReportMapper $reportMapper, DatasetService $datasetService, ?DatasourceController $datasourceController = null, ?DataloadMapper $loads = null, ?\OCP\ITagManager $tags = null, ?ThresholdMapper $thresholds = null, ?StorageMapper $storage = null): ReportService {
 		return new ReportService(
 			'u1', new FakeL10N(), $this->createMock(LoggerInterface::class),
 			$tags ?? $this->createMock(\OCP\ITagManager::class), $this->createMock(ShareService::class),
-			$datasetService, $this->createMock(StorageMapper::class), $reportMapper,
-			$this->createMock(ThresholdMapper::class), $loads ?? $this->createMock(DataloadMapper::class),
+			$datasetService, $storage ?? $this->createMock(StorageMapper::class), $reportMapper,
+			$thresholds ?? $this->createMock(ThresholdMapper::class), $loads ?? $this->createMock(DataloadMapper::class),
 			$this->createMock(ActivityManager::class), $this->createMock(\OCP\Files\IRootFolder::class),
 			$this->createMock(\OCP\IConfig::class), $this->createMock(VariableService::class),
 			$this->createMock(FlexibleStorageService::class), $datasourceController ?? $this->createMock(DatasourceController::class)

@@ -10,6 +10,7 @@ namespace OCA\Analytics\Service;
 
 use OCA\Analytics\Db\StorageMapper;
 use OCA\Analytics\Exception\FlexibleStorageException;
+use OCA\Analytics\Storage\ClassicDecimal;
 use OCA\Analytics\Storage\DatasetStorageResolver;
 use OCP\DB\Exception;
 use Psr\Log\LoggerInterface;
@@ -158,7 +159,7 @@ class StorageService {
 		$dimension2 = $this->convertGermanDateFormat($dimension2);
 		//convert date into timestamp
 		//$timestamp = $this->convertGermanDateFormat($timestamp);
-		$value = $this->floatvalue($value);
+		$value = ClassicDecimal::normalize($value);
 		$validate = '';
 		$errorMessage = '';
 		$insert = $update = $error = $action = 0;
@@ -306,23 +307,6 @@ class StorageService {
 		$mode = $this->DatasetStorageResolver->resolve($datasetId)['mode'];
 		if ($mode !== DatasetStorageResolver::LEGACY) {
 			throw new FlexibleStorageException('legacy_write_not_supported', 'The fixed-field write API cannot modify a flexible dataset.', ['datasetId' => $datasetId, 'storageMode' => $mode], 409);
-		}
-	}
-
-	private function floatvalue($val) {
-		// if value is a 3 digit comma number with one leading zero like 0,111, it should not go through the 1000 separator removal
-		if (preg_match('/(?<=\b0),(?=\d{3}\b)/', $val) === 1 && preg_match('/(?<=\b0).(?=\d{3}\b)/', $val) === 1) {
-			// remove , as 1000 separator
-			$val = preg_replace('/(?<=\d)\,(?=\d{3}\b)/', '', $val);
-			// remove . as 1000 separator
-			$val = preg_replace('/(?<=\d)\.(?=\d{3}\b)/', '', $val);
-		}
-		// convert remaining comma to decimal point
-		$val = str_replace(",", ".", $val);
-		if (is_numeric($val)) {
-			return number_format(floatval($val), 2, '.', '');
-		} else {
-			return false;
 		}
 	}
 

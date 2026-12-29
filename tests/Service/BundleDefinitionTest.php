@@ -9,6 +9,13 @@ use OCA\Analytics\Service\BundleDefinition;
 use PHPUnit\Framework\TestCase;
 
 class BundleDefinitionTest extends TestCase {
+	public function testClassicBundleAcceptsTenDecimalPlaces(): void {
+		$bundle = $this->bundle();
+		$bundle['datasets'][0]['data'][0][2] = '99999999999999999999.1234567891';
+		BundleDefinition::validate($bundle);
+		$this->addToAssertionCount(1);
+	}
+
 	private function bundle(): array {
 		return json_decode(file_get_contents(__DIR__ . '/../../resources/demo.json'), true, 512, JSON_THROW_ON_ERROR);
 	}
@@ -41,7 +48,7 @@ class BundleDefinitionTest extends TestCase {
 			case 'tile-id': $bundle['panoramas'][0]['pages'][0]['reports'][0]['value'] = 156; break;
 			case 'filter-id': $bundle['panoramas'][0]['filters'][0]['mappings'][0]['reportId'] = 'foreign'; break;
 			case 'picture': $bundle['panoramas'][0]['pages'][0]['reports'][0] = ['type' => 2, 'value' => '42']; break;
-			case 'precision': $bundle['datasets'][0]['data'][0][2] = '0.3098'; break;
+			case 'precision': $bundle['datasets'][0]['data'][0][2] = '0.00000000001'; break;
 			case 'row-shape': $bundle['datasets'][0]['data'][0] = ['only one']; break;
 			case 'row-duplicate': $bundle['datasets'][0]['data'][] = $bundle['datasets'][0]['data'][0]; break;
 			case 'nested-folder': $bundle['folders'][0]['parent'] = 'other'; break;

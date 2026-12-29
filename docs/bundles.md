@@ -49,9 +49,10 @@ creation is transactional, so a write failure rolls back bundle objects.
 
 Version 1 supports classic stored datasets (two text dimensions and a numeric
 measure), stored reports, display thresholds, and report/text Panorama tiles.
-Classic storage has two decimal places; higher precision input is rejected rather
-than silently rounded. The demo stores growth as percentage points and calculates
-the ratio in the report before percentage formatting.
+Classic measures support 20 integer digits and 10 fractional digits. Use decimal
+strings for exact values. Bundle validation rejects values that require rounding.
+The demo stores growth as percentage points and calculates the ratio in the
+report before percentage formatting.
 
 Flexible datasets, external sources/credentials, dataload schedules, notification
 thresholds, image assets, shares, favorites, nested folders, and replacing an

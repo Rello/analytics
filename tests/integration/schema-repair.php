@@ -46,6 +46,8 @@ foreach ($service->getAvailableVersions() as $version) {
 	}
 }
 $check($optionType() === $textType, 'Fresh schema must use text');
+$measure = $wrapper->getTable('analytics_facts')->getColumn('value');
+$check($measure->getPrecision() === 30 && $measure->getScale() === 10, 'Classic measures must use DECIMAL(30,10)');
 $share = $wrapper->getTable('analytics_share');
 $check(!$share->hasColumn('parent'), 'Fresh schema must not contain a share parent');
 

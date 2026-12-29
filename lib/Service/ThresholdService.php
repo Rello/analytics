@@ -106,56 +106,6 @@ class ThresholdService {
 		return $this->ThresholdMapper->create($reportId, $dimension, $value, $option, $severity, $coloring, $sourceColumnRef);
 	}
 
-	private function floatvalue($val) {
-		// if value is a 3 digit comma number with one leading zero like 0,111, it should not go through the 1000 separator removal
-		if (preg_match('/(?<=\b0)\,(?=\d{3}\b)/', $val) === 0 && preg_match('/(?<=\b0)\.(?=\d{3}\b)/', $val) === 0) {
-			// remove , as 1000 separator
-			$val = preg_replace('/(?<=\d)\,(?=\d{3}\b)/', '', $val);
-			// remove . as 1000 separator
-			$val = preg_replace('/(?<=\d)\.(?=\d{3}\b)/', '', $val);
-		}
-		// convert remaining comma to decimal point
-		$val = str_replace(",", ".", $val);
-		if (is_numeric($val)) {
-			return number_format(floatval($val), 2, '.', '');
-		} else {
-			return false;
-		}
-	}
-
-	private function normalizeNumberString(string $str): string {
-		$str = trim($str);
-		$hasComma = str_contains($str, ',');
-		$hasDot = str_contains($str, '.');
-
-		if ($hasComma && $hasDot) {
-			if (strrpos($str, ',') > strrpos($str, '.')) {
-				// comma as decimal separator
-				$str = str_replace('.', '', $str);
-				$str = str_replace(',', '.', $str);
-			} else {
-				// dot as decimal separator
-				$str = str_replace(',', '', $str);
-			}
-		} elseif ($hasComma) {
-			$idx = strrpos($str, ',');
-			$digits = strlen($str) - $idx - 1;
-			if ($digits <= 2) {
-				$str = str_replace(',', '.', $str);
-			} else {
-				$str = str_replace(',', '', $str);
-			}
-		} elseif ($hasDot) {
-			$idx = strrpos($str, '.');
-			$digits = strlen($str) - $idx - 1;
-			if ($digits > 2) {
-				$str = str_replace('.', '', $str);
-			}
-		}
-
-		return str_replace(' ', '', $str);
-	}
-
 	/**
 	 * Compare two values and return comparison result similar to spaceship operator
 	 *
@@ -165,9 +115,23 @@ class ThresholdService {
 	 */
 	private function compareValues($a, $b) {
 		if (is_numeric($a) && is_numeric($b)) {
-			$normA = $this->normalizeNumberString((string)$a);
-			$normB = $this->normalizeNumberString((string)$b);
-			return floatval($normA) <=> floatval($normB);
+			// Compare plain decimals without losing significant digits to a float.
+			$left = trim((string)$a);
+			$right = trim((string)$b);
+			if (preg_match('/^[+-]?\d+(?:\.\d+)?$/D', $left) && preg_match('/^[+-]?\d+(?:\.\d+)?$/D', $right)) {
+				$leftNegative = str_starts_with($left, '-') && trim($left, '-0.') !== '';
+				$rightNegative = str_starts_with($right, '-') && trim($right, '-0.') !== '';
+				if ($leftNegative !== $rightNegative) {
+					return $leftNegative ? -1 : 1;
+				}
+				[$leftInteger, $leftFraction] = array_pad(explode('.', ltrim($left, '+-0')), 2, '');
+				[$rightInteger, $rightFraction] = array_pad(explode('.', ltrim($right, '+-0')), 2, '');
+				$order = (strlen($leftInteger) <=> strlen($rightInteger))
+					?: strcmp($leftInteger, $rightInteger)
+					?: strcmp(rtrim($leftFraction, '0'), rtrim($rightFraction, '0'));
+				return $leftNegative ? -$order : $order;
+			}
+			return $a <=> $b;
 		}
 		return strcmp((string)$a, (string)$b);
 	}

@@ -7,6 +7,7 @@
 
 ### Changed
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
+- Keep up to ten decimal places in classic datasets without adding trailing zeros to existing reports.
 
 ### Fixed
 - Preserve small percentages when importing spreadsheets instead of rounding them to zero.

@@ -6,6 +6,7 @@
 namespace OCA\Analytics\Service;
 
 use InvalidArgumentException;
+use OCA\Analytics\Storage\ClassicDecimal;
 
 /** Portable v1 bundles contain classic stored datasets, reports and report/text Panorama tiles. */
 class BundleDefinition {
@@ -46,7 +47,7 @@ class BundleDefinition {
 			foreach ($rows as $row) {
 				self::check(is_array($row) && array_is_list($row) && count($row) === 3, 'A classic dataset row needs three values');
 				self::check(is_string($row[0]) && is_string($row[1]) && strlen($row[0]) <= 256 && strlen($row[1]) <= 256 && !str_contains($row[0] . $row[1], '*'), 'Invalid row dimensions');
-				self::check((is_string($row[2]) || is_int($row[2]) || is_float($row[2])) && preg_match('/^-?\d{1,13}(?:\.\d{1,2})?$/D', (string)$row[2]), 'Classic dataset values need at most two decimal places');
+				self::check(is_numeric($row[2]) && ClassicDecimal::normalize($row[2], false) !== false, 'Classic dataset values must fit DECIMAL(30,10)');
 				$key = json_encode([$row[0], $row[1]]);
 				self::check(!isset($seen[$key]), 'Duplicate dataset row');
 				$seen[$key] = true;

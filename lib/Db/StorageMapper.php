@@ -8,6 +8,7 @@
 
 namespace OCA\Analytics\Db;
 
+use OCA\Analytics\Storage\ClassicDecimal;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -163,6 +164,8 @@ class StorageMapper
         // reindex result to get rid of the column headers as the frontend works incremental
         foreach ($rows as &$row) {
             $row = array_values($row);
+            $measure = array_key_last($row);
+            $row[$measure] = ClassicDecimal::forReport($row[$measure]);
         }
         return $rows;
     }
@@ -177,7 +180,9 @@ class StorageMapper
 		$result = $sql->executeQuery();
 		$rows = $result->fetchAll();
 		$result->closeCursor();
-		return array_map('array_values', is_array($rows) ? $rows : []);
+		return array_map(static fn (array $row) => [
+			$row['dimension1'], $row['dimension2'], ClassicDecimal::forReport($row['value']),
+		], is_array($rows) ? $rows : []);
 	}
 
     /**

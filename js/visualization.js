@@ -204,19 +204,9 @@ OCA.Analytics.Visualization = {
                     str = str.replace(/,/g, '');
                 }
             } else if (hasComma) {
-                const idx = str.lastIndexOf(',');
-                const digits = str.length - idx - 1;
-                if (digits <= 2) {
-                    str = str.replace(',', '.');
-                } else {
-                    str = str.replace(/,/g, '');
-                }
-            } else if (hasDot) {
-                const idx = str.lastIndexOf('.');
-                const digits = str.length - idx - 1;
-                if (digits > 2) {
-                    str = str.replace(/\./g, '');
-                }
+                str = str.indexOf(',') !== str.lastIndexOf(',') ? str.replace(/,/g, '') : str.replace(',', '.');
+            } else if (hasDot && str.indexOf('.') !== str.lastIndexOf('.')) {
+                str = str.replace(/\./g, '');
             }
 
             return str.replace(/\s/g, '');
@@ -227,7 +217,7 @@ OCA.Analytics.Visualization = {
         const normA = normalizeNumberString(normalizedA);
         const normB = normalizeNumberString(normalizedB);
 
-        const numericRegex = /^-?\d+(?:\.\d+)?$/;
+        const numericRegex = /^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
         const isNumA = numericRegex.test(normA);
         const isNumB = numericRegex.test(normB);
 

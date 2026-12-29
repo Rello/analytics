@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace OCA\Analytics\UserMigration;
 
 use OCA\Analytics\Service\PanoramaFilterService;
+use OCA\Analytics\Storage\ClassicDecimal;
 use OCA\Analytics\Storage\FlexibleValueNormalizer;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -434,12 +435,16 @@ class AnalyticsMigrator implements IMigrator {
 				continue;
 			}
 
+			$value = ClassicDecimal::normalize($row['value'] ?? 0, false);
+			if ($value === false) {
+				throw new UserMigrationException('Invalid classic dataset value');
+			}
 			$this->insertAndReturnId('analytics_facts', [
 				'user_id' => $uid,
 				'dataset' => $newDataset,
 				'dimension1' => $row['dimension1'] ?? null,
 				'dimension2' => $row['dimension2'] ?? null,
-				'value' => isset($row['value']) ? (float)$row['value'] : 0.0,
+				'value' => $value,
 				'timestamp' => isset($row['timestamp']) ? (int)$row['timestamp'] : time(),
 			]);
 		}
