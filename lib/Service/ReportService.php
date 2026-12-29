@@ -258,6 +258,10 @@ class ReportService {
 	public function createCopy(int $reportId, $chartoptions, $dataoptions, $filteroptions, $tableoptions, ?string $chart = null) {
 
 		$template = $this->ReportMapper->readOwn($reportId);
+		if (!$template) {
+			return 0;
+		}
+		$this->datasourceController->assertAvailable((int)$template['type']);
 		$newId = $this->ReportMapper->create(// TRANSLATORS Noun
 			$template['name'] . ' - ' . $this->l10n->t('copy'), $template['subheader'], $template['parent'], $template['type'], $template['dataset'], $template['link'], $template['visualization'], $template['chart'], $template['dimension1'], $template['dimension2'], $template['value']);
 		$this->ReportMapper->updateOptions($newId, $chartoptions, $dataoptions, $filteroptions, $tableoptions, $chart);
@@ -286,11 +290,12 @@ class ReportService {
 	 * @return int ID of the newly created report
 	 */
 	public function createFromDataFile($file = '') {
-		$this->ActivityManager->triggerEvent(0, ActivityManager::OBJECT_REPORT, ActivityManager::SUBJECT_REPORT_ADD);
-
 		$reportId = 0;
 
 		if ($file !== '') {
+			$type = DatasourceController::DATASET_TYPE_LOCAL_CSV;
+			$this->datasourceController->assertAvailable($type);
+			$this->ActivityManager->triggerEvent(0, ActivityManager::OBJECT_REPORT, ActivityManager::SUBJECT_REPORT_ADD);
 			if (is_numeric($file)) {
 				$userFolder = $this->rootFolder->getUserFolder($this->userId);
 				$nodes = $userFolder->getById((int)$file);
@@ -303,7 +308,6 @@ class ReportService {
 			$subheader = $file;
 			$parent = 0;
 			$dataset = 0;
-			$type = DatasourceController::DATASET_TYPE_LOCAL_CSV;
 			$link = $file;
 			$visualization = 'table';
 			$chart = 'line';

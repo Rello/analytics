@@ -3,6 +3,7 @@ namespace OCA\Analytics\Tests\Controller;
 
 use OCA\Analytics\Controller\DatasourceController;
 use OCA\Analytics\Tests\Stubs\FakeL10N;
+use OCA\Analytics\Service\DatasourcePolicy;
 use PHPUnit\Framework\TestCase;
 
 class DatasourceControllerTest extends TestCase {
@@ -803,6 +804,70 @@ class DatasourceControllerTest extends TestCase {
         $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata);
     }
 
+    public function testDeniedSourcesDoNotBuildOptionsOrReadFiles(): void {
+        $csv = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
+        $csv->expects($this->never())->method('getTemplate');
+        $csv->expects($this->never())->method('readData');
+        $sheet = $this->createMock(\OCA\Analytics\Datasource\LocalSpreadsheet::class);
+        $sheet->expects($this->never())->method('listWorksheetNames');
+        $session = $this->createMock(\OCP\IUserSession::class);
+        $session->method('getUser')->willReturn($this->createMock(\OCP\IUser::class));
+        $policy = $this->createMock(DatasourcePolicy::class);
+        $policy->method('current')->willReturn(['mode' => 'review', 'allowed' => [], 'legacy' => []]);
+        $controller = $this->createController($csv, spreadsheet: $sheet, userSession: $session, policy: $policy);
+
+        $this->assertSame($csv::class, $controller->inventory()[1]['class']);
+        foreach ([$controller->own(), $controller->index(), $controller->indexFiltered(1)] as $result) {
+            $this->assertSame(['datasources' => [], 'options' => [], 'reportTemplates' => []], $result);
+        }
+        $this->assertSame([], $controller->getTemplates());
+        $this->assertTrue($controller->read(1, ['cacheKey' => 'old'])['blocked']);
+        $this->assertSame(400, $controller->spreadsheetSheets('test.xlsx')->getStatus());
+        $this->assertSame('[]', $controller->encodeOptionsForStorage(2, '{}'));
+        $this->assertSame('[]', $controller->encodeOptionsForStorage(0, '{}'));
+        $this->expectException(\OCA\Analytics\Exception\DatasourceBlockedException::class);
+        $controller->encodeOptionsForStorage(1, '{}');
+    }
+
+    public function testRegisteredProviderResolvedOnceAndReplacementRequiresApproval(): void {
+        if (!class_exists('\OC')) {
+            eval('class OC { public static $server; }');
+        }
+        $original = \OC::$server;
+        $first = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
+        $first->method('getId')->willReturn(55);
+        $first->expects($this->once())->method('readData')->with(['user_id' => 'owner'])
+            ->willReturn(['data' => [['Approved', 1]], 'error' => 0]);
+        $other = $this->createMock(\OCA\Analytics\Datasource\LocalJson::class);
+        $other->method('getId')->willReturn(55);
+        $other->expects($this->never())->method('readData');
+        $other->expects($this->never())->method('getTemplate');
+        $dispatcher = $this->createMock(\OCP\EventDispatcher\IEventDispatcher::class);
+        $dispatcher->method('dispatchTyped')->willReturnCallback(static function ($event) {
+            $event->registerDatasource('extension');
+            return $event;
+        });
+        $policy = $this->createMock(DatasourcePolicy::class);
+        $policy->method('current')->willReturn(['mode' => 'review', 'allowed' => [9955 => $first::class], 'legacy' => []]);
+        $controller = $this->createController(dispatcher: $dispatcher, policy: $policy);
+        \OC::$server = new class($first, $other) {
+            public int $calls = 0;
+            public function __construct(private object $first, private object $other) {}
+            public function get(string $class): object {
+                return ++$this->calls === 1 ? $this->first : $this->other;
+            }
+        };
+        try {
+            $metadata = ['link' => '{}', 'user_id' => 'owner'];
+            $this->assertSame([['Approved', 1]], $controller->read(9955, $metadata)['data']);
+            $this->assertSame(1, \OC::$server->calls);
+            $this->assertTrue($controller->read(9955, $metadata)['blocked']);
+            $this->assertSame([], $controller->registered()['datasources']);
+        } finally {
+            \OC::$server = $original;
+        }
+    }
+
     private function createController(
         ?\OCA\Analytics\Datasource\LocalCsv $localCsv = null,
         ?\OCA\Analytics\Datasource\Github $github = null,
@@ -810,7 +875,8 @@ class DatasourceControllerTest extends TestCase {
         ?\OCA\Analytics\Service\VariableService $variableService = null,
         ?\OCA\Analytics\Datasource\LocalSpreadsheet $spreadsheet = null,
         ?\OCP\IUserSession $userSession = null,
-        ?\OCA\Analytics\Datasource\LocalJson $localJson = null
+        ?\OCA\Analytics\Datasource\LocalJson $localJson = null,
+        ?DatasourcePolicy $policy = null
     ): DatasourceController {
         $appConfig = $this->createMock(\OCP\IAppConfig::class);
         $appConfig->method('getValueString')->willReturn('');
@@ -832,7 +898,7 @@ class DatasourceControllerTest extends TestCase {
             $spreadsheet ?? $this->createMock(\OCA\Analytics\Datasource\LocalSpreadsheet::class),
             new FakeL10N(),
             $dispatcher ?? $this->createMock(\OCP\EventDispatcher\IEventDispatcher::class),
-            $appConfig,
+            $policy ?? new DatasourcePolicy($appConfig),
             $variableService,
             $userSession ?? $this->createMock(\OCP\IUserSession::class)
         );

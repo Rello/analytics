@@ -545,6 +545,78 @@ class DataloadServiceTest extends TestCase {
 		];
 	}
 
+	public function testBlockedSourceCannotCreateCopyOrReplaceRows(): void {
+		$source = $this->createMock(DatasourceController::class);
+		$source->expects($this->exactly(2))->method('assertAvailable')->with(1)
+			->willThrowException(new \InvalidArgumentException('Blocked'));
+		$source->expects($this->exactly(2))->method('read')->with(1, $this->anything(), false)
+			->willReturn(['blocked' => true, 'error' => 'Blocked', 'data' => []]);
+		$loads = $this->createMock(DataloadMapper::class);
+		$loads->method('readOwnById')->willReturn(['dataset' => 11, 'datasource' => 1,
+			'option' => '{"delete":"true"}', 'storage_mapping' => '{"mapping":"original"}']);
+		foreach (['create', 'copy', 'update', 'beginTransaction'] as $method) {
+			$loads->expects($this->never())->method($method);
+		}
+		$datasets = $this->createMock(DatasetService::class);
+		$datasets->method('readOwn')->willReturn(['id' => 11]);
+		$datasets->expects($this->never())->method('read');
+		$datasets->expects($this->never())->method('provider');
+		$storage = $this->createMock(StorageService::class);
+		$storage->expects($this->never())->method('delete');
+		$storage->expects($this->never())->method('update');
+		$service = $this->createService($source, $loads, $datasets, storageService: $storage);
+		$this->assertSame(['insert' => 0, 'update' => 0, 'error' => 'Blocked'], $service->importFile(11, 'file.csv', true));
+		$this->assertTrue($service->execute(42, 'flow.csv')['blocked']);
+		foreach (['create' => [11, 1], 'copy' => [42]] as $method => $args) {
+			try {
+				$service->$method(...$args);
+				$this->fail('Blocked data load accepted');
+			} catch (\InvalidArgumentException $e) {
+				$this->assertSame('Blocked', $e->getMessage());
+			}
+		}
+	}
+
+	public function testScheduleSkipsOnlyBlockedLoadsAndResumesWithoutChangingSchedule(): void {
+		$jobs = [];
+		foreach ([1, 4, 9955] as $source) {
+			$jobs[$source] = ['id' => $source, 'dataset' => 11, 'user_id' => 'owner', 'schedule' => 'h',
+				'name' => 'Job ' . $source, 'option' => '{}', 'datasource' => $source];
+		}
+		$loads = $this->createMock(DataloadMapper::class);
+		$loads->expects($this->exactly(2))->method('getDataloadBySchedule')->with('h')->willReturn($jobs);
+		$loads->method('getDataloadById')->willReturnCallback(static fn ($id) => $jobs[$id]);
+		$loads->expects($this->never())->method('update');
+		$loads->expects($this->never())->method('delete');
+		$approved = false;
+		$sources = $this->createMock(DatasourceController::class);
+		$sources->method('read')->willReturnCallback(static function ($id) use (&$approved) {
+			if (!$approved && $id === 1) return ['blocked' => true, 'error' => 'Unavailable'];
+			if (!$approved && $id === 4) return ['error' => 'Unavailable'];
+			return ['error' => 0, 'data' => [[$id, 'region', 1]]];
+		});
+		$datasets = $this->createMock(DatasetService::class);
+		$datasets->method('read')->willReturn(['name' => 'Dataset']);
+		$storage = $this->createMock(StorageService::class);
+		$storage->method('getRecordCount')->willReturn(['count' => 0]);
+		$storage->expects($this->exactly(4))->method('update')->withConsecutive(
+			[11, 9955, 'region', 1, 'owner'], [11, 1, 'region', 1, 'owner'],
+			[11, 4, 'region', 1, 'owner'], [11, 9955, 'region', 1, 'owner']
+		)->willReturn(['insert' => 1, 'update' => 0, 'error' => 0]);
+		$notifications = $this->createMock(NotificationManager::class);
+		$notifications->expects($this->once())->method('triggerNotification')
+			->with(NotificationManager::DATALOAD_ERROR, 11, 4);
+		$service = $this->createService($sources, $loads, $datasets, storageService: $storage, notifications: $notifications);
+		try {
+			$service->executeBySchedule('h');
+			$this->fail('A genuine error was ignored');
+		} catch (\RuntimeException $e) {
+			$this->assertSame('Scheduled Analytics data loads failed: 4', $e->getMessage());
+		}
+		$approved = true;
+		$service->executeBySchedule('h');
+	}
+
 	public function testScheduledDataloadDoesNotNotifyForPartialSuccess(): void {
 		$dataloadMapper = $this->createMock(DataloadMapper::class);
 		$dataloadMapper->expects($this->once())
@@ -746,7 +818,8 @@ class DataloadServiceTest extends TestCase {
 		?DatasetService $datasetService = null,
 		?ReportService $reportService = null,
 		?StorageService $storageService = null,
-		?VariableService $variableService = null
+		?VariableService $variableService = null,
+		?NotificationManager $notifications = null
 	): DataloadService {
 		return new DataloadService(
 			'u1',
@@ -758,7 +831,7 @@ class DataloadServiceTest extends TestCase {
 			$datasetService ?? $this->createMock(DatasetService::class),
 			$storageService ?? $this->createMock(StorageService::class),
 			$variableService ?? $this->createMock(VariableService::class),
-			$this->createMock(NotificationManager::class),
+			$notifications ?? $this->createMock(NotificationManager::class),
 				$dataloadMapper,
 				$this->createMock(FlexibleStorageService::class)
 		);

@@ -89,6 +89,25 @@ class ReportServiceTest extends TestCase {
 		$this->assertSame(71, $result);
 	}
 
+	public function testBlockedSourcePreventsCopyAndFileCreationBeforeWrites(): void {
+		$reports = $this->createMock(ReportMapper::class);
+		$reports->method('readOwn')->with(42)->willReturn(['type' => 1]);
+		$reports->expects($this->never())->method('create');
+		$reports->expects($this->never())->method('updateOptions');
+		$sources = $this->createMock(DatasourceController::class);
+		$sources->expects($this->exactly(2))->method('assertAvailable')->with(1)
+			->willThrowException(new \InvalidArgumentException('Blocked'));
+		$service = $this->createReportService($reports, $this->createMock(DatasetService::class), $sources);
+		try {
+			$service->createCopy(42, null, null, null, null);
+			$this->fail('Copy accepted a blocked source');
+		} catch (\InvalidArgumentException $e) {
+			$this->assertSame('Blocked', $e->getMessage());
+		}
+		$this->expectExceptionMessage('Blocked');
+		$service->createFromDataFile(123);
+	}
+
 	public function testImportRejectsInvalidLoadBeforeCreatingAnyRecords(): void {
 		$datasets = $this->createMock(DatasetService::class);
 		$datasets->expects($this->never())->method('create');

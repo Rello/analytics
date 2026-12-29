@@ -29,7 +29,6 @@ Bring insights into everyday collaboration with Analytics in your Nextcloud work
     <website>https://rello.github.io/analytics/</website>
     <discussion>https://help.nextcloud.com/c/apps/analytics</discussion>
     <bugs>https://github.com/Rello/analytics/issues</bugs>
-    <donation>https://github.com/rello/analytics/wiki/donate</donation>
     <screenshot>
         https://raw.githubusercontent.com/Rello/analytics/master/screenshots/logo.png
     </screenshot>
@@ -39,22 +38,11 @@ Bring insights into everyday collaboration with Analytics in your Nextcloud work
     <screenshot>
         https://raw.githubusercontent.com/Rello/analytics/master/screenshots/architecture.png
     </screenshot>
+    <donation>https://github.com/rello/analytics/wiki/donate</donation>
     <dependencies>
         <php min-version="8.2" max-version="8.5"/>
         <nextcloud min-version="29" max-version="99"/>
     </dependencies>
-    <activity>
-        <settings>
-            <setting>OCA\Analytics\Activity\SettingDataset</setting>
-            <setting>OCA\Analytics\Activity\SettingData</setting>
-        </settings>
-        <providers>
-            <provider>OCA\Analytics\Activity\Provider</provider>
-        </providers>
-        <filters>
-            <filter>OCA\Analytics\Activity\Filter</filter>
-        </filters>
-    </activity>
     <background-jobs>
         <job>OCA\Analytics\BackgroundJob\Hourly</job>
         <job>OCA\Analytics\BackgroundJob\Daily</job>
@@ -64,6 +52,22 @@ Bring insights into everyday collaboration with Analytics in your Nextcloud work
     <commands>
         <command>OCA\Analytics\Command\Load</command>
     </commands>
+    <settings>
+        <admin>OCA\Analytics\Settings\Datasources</admin>
+        <admin-section>OCA\Analytics\Sections\Admin</admin-section>
+    </settings>
+    <activity>
+        <settings>
+            <setting>OCA\Analytics\Activity\SettingDataset</setting>
+            <setting>OCA\Analytics\Activity\SettingData</setting>
+        </settings>
+        <filters>
+            <filter>OCA\Analytics\Activity\Filter</filter>
+        </filters>
+        <providers>
+            <provider>OCA\Analytics\Activity\Provider</provider>
+        </providers>
+    </activity>
     <navigations>
         <navigation>
             <id>analytics</id>

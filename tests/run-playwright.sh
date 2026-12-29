@@ -29,7 +29,15 @@ if ! docker image inspect "${PLAYWRIGHT_IMAGE}" >/dev/null 2>&1; then
   "${SCRIPT_DIR}/playwright/build-playwright-image.sh" "${PLAYWRIGHT_IMAGE}"
 fi
 
+unset ANALYTICS_ISOLATED_URL
+case "$SCENARIO" in
+  57|admin-datasources|isolated|tests/playwright/57_admin_datasources.js)
+    source "$SCRIPT_DIR/playwright/fixtures/isolated-nextcloud.sh"
+    ;;
+esac
+
 DOCKER_ARGS=(
+  -e ANALYTICS_ISOLATED_URL
   --rm
   --init
   --ipc=host

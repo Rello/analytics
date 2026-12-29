@@ -419,7 +419,13 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
 
         document.getElementById('dataloadDetail').dataset.dataloadId = dataload['id'];
         document.getElementById('dataloadName').value = dataload['name'];
-        document.getElementById('dataloadType').innerText = OCA.Analytics.datasources.datasources[dataload['datasource']];
+        const unavailable = !OCA.Analytics.datasources.options[dataload.datasource];
+        document.getElementById('dataloadType').innerText = dataload.datasource === 0
+            ? t('analytics', 'Data deletion')
+            : OCA.Analytics.datasources.datasources[dataload.datasource] ?? t('analytics', 'The selected data source is unavailable');
+        for (const control of ['dataloadName', 'dataloadSchedule', 'dataloadUpdateButton', 'dataloadCopyButton']) {
+            document.getElementById(control).disabled = unavailable;
+        }
         OCA.Analytics.Visualization.showElement('dataloadDetailHeader');
         OCA.Analytics.Visualization.showElement('dataloadDetailButtons');
         OCA.Analytics.Visualization.showElement('dataloadDetailDelete');
@@ -430,8 +436,14 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
         document.getElementById('dataloadSchedule').addEventListener('change', OCA.Analytics.Dataset.Dataload.updateDataload);
         document.getElementById('dataloadOCC').innerText = 'occ analytics:load ' + dataload['id'];
 
-        // get all the options for a data source
+        // Keep manual execution available so the server can explain a restriction.
+        OCA.Analytics.Visualization.showElement('dataloadRun');
+        document.getElementById('dataloadExecuteButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleExecuteButton);
         document.getElementById('dataloadDetailItems').innerHTML = '';
+        if (unavailable) {
+            OCA.Analytics.Visualization.hideElement('dataloadDetailDelete');
+            return;
+        }
         document.getElementById('dataloadDetailItems').appendChild(OCA.Analytics.Datasource.buildDatasourceRelatedForm(dataload['datasource']));
 
         if (OCA.Analytics.Flexible.isFlexible(OCA.Analytics.Dataset.Dataload.datasetDescriptor)
@@ -469,9 +481,6 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
             // this is a deletion job
             OCA.Analytics.Visualization.hideElement('dataloadDetailDelete');
         }
-
-        OCA.Analytics.Visualization.showElement('dataloadRun');
-        document.getElementById('dataloadExecuteButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleExecuteButton);
     },
 
     handleCreateButton: function () {
@@ -649,7 +658,7 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
             .then(data => {
                 if (mode === 'simulate') {
                     const isFlexibleDataset = OCA.Analytics.Flexible.isFlexible(OCA.Analytics.Dataset.Dataload.datasetDescriptor);
-                    if (isFlexibleDataset) {
+                    if (isFlexibleDataset && !data.blocked && document.getElementById('flexibleDataloadMapping')) {
                         const header = Array.isArray(data.header) ? data.header : [];
                         OCA.Analytics.Dataset.Dataload.sourceHeader = header;
                         const currentDataload = OCA.Analytics.Dataset.Dataload.dataloadArray.find(x =>

@@ -82,6 +82,7 @@ class DataloadService
         if (empty($this->DatasetService->readOwn((int)$datasetId))) {
             return 0;
         }
+        $this->DatasourceController->assertAvailable($datasourceId);
         return $this->DataloadMapper->create((int)$datasetId, $datasourceId);
     }
 
@@ -144,9 +145,11 @@ class DataloadService
      */
     public function copy(int $dataloadId)
     {
-        if (empty($this->DataloadMapper->readOwnById($dataloadId))) {
+        $load = $this->DataloadMapper->readOwnById($dataloadId);
+        if (empty($load)) {
             return false;
         }
+        $this->DatasourceController->assertAvailable((int)$load['datasource']);
         return $this->DataloadMapper->copy($dataloadId);
     }
 
@@ -188,6 +191,9 @@ class DataloadService
                     'datasourceId' => (int)$dataload['datasource'],
                     'exception' => $e,
                 ]);
+                continue;
+            }
+            if ($result['blocked'] ?? false) {
                 continue;
             }
             if ($result['error'] !== 0 && $result['insert'] === 0 && $result['update'] === 0) {
@@ -254,6 +260,9 @@ class DataloadService
                 'delete' => $delete,
                 'error' => 1,
             ];
+            if (is_array($result) && ($result['blocked'] ?? false)) {
+                $response['blocked'] = true;
+            }
             if (is_array($result) && is_string($result['error'] ?? null) && $result['error'] !== '') {
                 $response['message'] = $result['error'];
             }
@@ -448,6 +457,9 @@ class DataloadService
                 }
 
 	                $result = $this->DatasourceController->read((int)$dataloadMetadata['datasource'], $dataloadMetadata, false);
+	                if ($result['error'] !== 0) {
+	                    return $result;
+	                }
 	                $result['datasetId'] = $dataloadMetadata['dataset'];
 	                $dataset = $this->DatasetService->read((int)$dataloadMetadata['dataset']);
 	                if (is_array($dataset) && ($dataset['storageMode'] ?? 'legacy') === 'flexible_shared') {
@@ -714,6 +726,9 @@ class DataloadService
             $reportMetadata['link'] = $path;
             $reportMetadata['user_id'] = $this->userId;
 	            $result = $this->DatasourceController->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $reportMetadata, false);
+	            if ($result['error'] !== 0) {
+	                return ['insert' => 0, 'update' => 0, 'error' => $result['error']];
+	            }
 	            $dataset = $this->DatasetService->read((int)$datasetId);
 	            if (is_array($dataset) && ($dataset['storageMode'] ?? 'legacy') === 'flexible_shared') {
 	                try {
@@ -737,12 +752,10 @@ class DataloadService
 	                }
 	            }
 
-            if ($result['error'] === 0) {
-                foreach ($result['data'] as &$row) {
-                    $action = $this->StorageService->update($datasetId, $row[0], $row[1], $row[2]);
-                    $insert = $insert + $action['insert'];
-                    $update = $update + $action['update'];
-                }
+            foreach ($result['data'] as &$row) {
+                $action = $this->StorageService->update($datasetId, $row[0], $row[1], $row[2]);
+                $insert = $insert + $action['insert'];
+                $update = $update + $action['update'];
             }
 
             $result = [

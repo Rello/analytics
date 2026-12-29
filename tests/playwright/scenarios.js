@@ -48,6 +48,7 @@ const scenarios = [
   ['54_report_transformations', 'connected', '54 report-transformations'],
   ['55_dialog_keyboard_mobile', 'connected', '55 dialog-keyboard-mobile'],
   ['56_demo_sales_ranking', 'connected', '56 demo-sales-ranking'],
+  ['57_admin_datasources', 'isolated', '57 admin-datasources'],
   ['91_report_delete', 'connected', '91 91-delete report-delete delete'],
   ['92_group_delete', 'connected', '92 92-delete group-delete groupdelete'],
   ['93_navigation_delete', 'connected', '93 navigation-delete navigation_delete'],

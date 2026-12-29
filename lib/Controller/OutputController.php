@@ -328,6 +328,10 @@ class OutputController extends Controller {
 				// Realtime data
 				$result = $this->DatasourceController->read($datasource, $reportMetadata);
 				$result = DatasourceResultSanitizer::sanitize($result);
+				if ($result['blocked'] ?? false) {
+					// Keep the normal sanitized report options, never a datasource validator.
+					$result = ['error' => $result['error'], 'data' => []];
+				}
 				if (isset($result['filteroptions']) && is_string($result['filteroptions'])) {
 					$reportMetadata['filteroptions'] = $result['filteroptions'];
 					$filterOptions = $result['filteroptions'];

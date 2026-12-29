@@ -87,6 +87,13 @@ Scenario 28 stubs translation responses and requires advertised German and
 English language support. It reports a skip when translation is disabled.
 Scenario 32 requires the Panorama filters migration.
 
+### Instance-wide settings
+
+Run `./tests/run-playwright.sh 57` separately with the local `nextcloud:35` image.
+This scenario changes settings for all users. The wrapper ignores the configured
+server and credentials, starts a disposable SQLite instance on a random loopback
+port and removes it on exit. The isolated group is excluded from normal suites.
+
 ### Isolation and results
 
 - Suites start one Chromium process. Each scenario gets a separate connection and browser context.

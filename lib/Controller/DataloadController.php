@@ -47,7 +47,11 @@ class DataloadController extends Controller
     #[NoAdminRequired]
     public function create($datasetId, int $datasourceId): DataResponse
     {
-        return new DataResponse(['id' => $this->DataloadService->create($datasetId, $datasourceId)]);
+        try {
+            return new DataResponse(['id' => $this->DataloadService->create($datasetId, $datasourceId)]);
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], 400);
+        }
     }
 
     /**
@@ -92,7 +96,11 @@ class DataloadController extends Controller
     #[NoAdminRequired]
     public function copy(int $dataloadId): DataResponse
     {
-        return new DataResponse($this->DataloadService->copy($dataloadId));
+        try {
+            return new DataResponse($this->DataloadService->copy($dataloadId));
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], 400);
+        }
     }
 
     /**

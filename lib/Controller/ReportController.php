@@ -87,7 +87,11 @@ class ReportController extends Controller
     #[NoAdminRequired]
     public function createCopy(int $reportId, $chartoptions, $dataoptions, $filteroptions, $tableoptions, ?string $chart = null)
     {
-        return new DataResponse($this->ReportService->createCopy($reportId, $chartoptions, $dataoptions, $filteroptions, $tableoptions, $chart));
+        try {
+            return new DataResponse($this->ReportService->createCopy($reportId, $chartoptions, $dataoptions, $filteroptions, $tableoptions, $chart));
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], 400);
+        }
     }
 
     /**
@@ -99,7 +103,11 @@ class ReportController extends Controller
     #[NoAdminRequired]
     public function createFromDataFile($file = '')
     {
-        return new DataResponse($this->ReportService->createFromDataFile($file));
+        try {
+            return new DataResponse($this->ReportService->createFromDataFile($file));
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], 400);
+        }
     }
 
     /**

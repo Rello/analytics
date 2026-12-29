@@ -104,7 +104,11 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/createFromDataFile')]
 	public function createFromDataFile($fileId): DataResponse {
 		if ($fileId) {
-			$reportId = $this->reportService->createFromDataFile($fileId);
+			try {
+				$reportId = $this->reportService->createFromDataFile($fileId);
+			} catch (\InvalidArgumentException $e) {
+				return new DataResponse(['error' => $e->getMessage()], 400);
+			}
 			$url = '/apps/analytics/r/' . $reportId;
 			return new DataResponse([
 				'version' => '0.1',

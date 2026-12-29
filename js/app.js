@@ -651,7 +651,10 @@ Object.assign(OCA.Analytics.Datasource = {
                 signal: controller.signal,
                 body: JSON.stringify({type: Number(datasource), options: JSON.stringify(options), limit: 20})
             });
-            if (!response.ok) throw new Error(t('analytics', 'The preview request failed.'));
+            if (!response.ok) {
+                const failure = response.status === 400 ? await response.json().catch(() => null) : null;
+                throw new Error(failure?.error || t('analytics', 'The preview request failed.'));
+            }
             const data = await response.json();
             if (document.getElementById('analyticsDialogContainer') !== dialog) return;
             const content = OCA.Analytics.Datasource.renderPreview(data);
@@ -1165,12 +1168,15 @@ Object.assign(OCA.Analytics.Datasource = {
             })
         })
             .then(response => {
-                if (!response.ok) {
-                    throw new Error('Network response was not ok');
-                }
+                if (!response.ok && response.status !== 400) throw new Error('Network response was not ok');
                 return response.json();
             })
             .then(data => {
+                if (typeof data.error === 'string' && data.error && data.error !== '0') {
+                    OCA.Analytics.Notification.notification('error', data.error);
+                    OCA.Analytics.Notification.dialogClose();
+                    return;
+                }
                 OCA.Analytics.Datasource.createColumnPickerContent(data);
             })
             .catch(error => {

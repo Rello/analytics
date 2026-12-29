@@ -219,6 +219,10 @@ OCA.Analytics.Sidebar.Report = {
                         document.getElementById('sidebarReportNameHint').style.display = 'none';
                     } else if (data['type'] === OCA.Analytics.TYPE_INTERNAL_DB) {
                         // OCA.Analytics.Sidebar.Report.fillDatasetRelatedFields();
+                    } else if (!OCA.Analytics.datasources.options[data.type]) {
+                        // Never submit an empty form for an unavailable source, even if it is later enabled.
+                        document.getElementById('sidebarReportUpdateButton').disabled = true;
+                        document.getElementById('reportDatasourceSection').textContent = t('analytics', 'The selected data source is unavailable');
                     } else {
                         let optionForm = OCA.Analytics.Datasource.buildDatasourceRelatedForm(data['type'], true);
                         document.getElementById('reportDatasourceSection').appendChild(optionForm);

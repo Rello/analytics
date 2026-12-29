@@ -14,7 +14,7 @@ function matchesCommand(scenario, command) {
 
 function selectScenarios(command, startAt) {
   const full = ['full', 'regression', 'full-1x-2x'].includes(command);
-  const selected = scenarios.filter(s => full ? s.group !== 'manual' : s.group === command);
+  const selected = scenarios.filter(s => full ? !['manual', 'isolated'].includes(s.group) : s.group === command);
   if (!selected.length || command === 'manual') throw new Error('Unknown suite: ' + command);
   if (!startAt) return selected;
   const start = selected.findIndex(s => matchesCommand(s, startAt));

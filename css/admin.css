@@ -1,0 +1,239 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Marcel Scherello
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#content .analyticsAdminSection {
+    max-width: 800px;
+    overflow-wrap: anywhere;
+}
+
+#content .analyticsAdminSection fieldset {
+    min-inline-size: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+#content .analyticsAdminSection :is(h2, h3, p) {
+    margin: 0;
+    padding: 0;
+    line-height: 1.5;
+}
+
+#content .analyticsAdminSection .analyticsAdminHeading {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 24px;
+}
+
+#content .analyticsAdminSection .analyticsAdminIcon {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--color-primary-element-light);
+}
+
+#content .analyticsAdminSection .analyticsAdminIcon::before,
+#analytics-admin-datasources .analyticsPolicyNotice::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--color-primary-element);
+    mask-position: center;
+    mask-size: 28px;
+    mask-repeat: no-repeat;
+}
+
+#analytics-admin-datasources .analyticsAdminIcon::before {
+    mask-image: url('../img/dataset.svg');
+}
+
+#content .analyticsAdminSection h2 {
+    font-size: 22px;
+    font-weight: 700;
+}
+
+#content .analyticsAdminSection .analyticsModelSelector,
+#analytics-admin-datasources #analytics-sources {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 12px;
+}
+
+#content .analyticsAdminSection .analyticsModelOption {
+    position: relative;
+}
+
+#content .analyticsAdminSection .analyticsModelOption input {
+    position: absolute;
+    inset-inline-start: 16px;
+    top: 18px;
+    margin: 0;
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    padding: 0;
+    outline: none;
+    accent-color: var(--color-primary-element);
+}
+
+#content .analyticsAdminSection .analyticsModelCard {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    height: 100%;
+    padding: 14px 16px;
+    padding-inline-start: 46px;
+    border-radius: 14px;
+    border: 1px solid var(--color-border-dark);
+    cursor: pointer;
+}
+
+#content .analyticsAdminSection .analyticsModelCard:hover,
+#analytics-admin-datasources .analyticsSource input:enabled + label:hover {
+    background: var(--color-background-hover);
+}
+
+#content .analyticsAdminSection input:checked + .analyticsModelCard {
+    background: var(--color-primary-element-light);
+    border-color: var(--color-primary-element);
+    box-shadow: inset 0 0 0 1px var(--color-primary-element);
+}
+
+#content .analyticsAdminSection input:focus-visible + label {
+    outline: 2px solid var(--color-primary-element);
+    outline-offset: 2px;
+}
+
+#content .analyticsAdminSection .analyticsModelCardTitle,
+#content .analyticsAdminSection h3 {
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 700;
+}
+
+#content .analyticsAdminSection .analyticsModelCardText,
+#content .analyticsAdminSection .settings-hint,
+#analytics-admin-datasources #analytics-count {
+    color: var(--color-text-maxcontrast);
+    line-height: 1.5;
+}
+
+#analytics-admin-datasources .analyticsSourceHeading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 24px 0 10px;
+}
+
+#analytics-admin-datasources #analytics-count {
+    font-size: 13px;
+    background: var(--color-background-hover);
+    color: var(--color-main-text);
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-variant-numeric: tabular-nums;
+}
+
+#analytics-admin-datasources #analytics-sources {
+    gap: 0 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    padding: 6px;
+    margin-bottom: 10px;
+}
+
+#analytics-admin-datasources .analyticsSource,
+#analytics-admin-datasources .analyticsSource label {
+    border-radius: 8px;
+}
+
+#analytics-admin-datasources .analyticsSource label {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+
+#analytics-admin-datasources .analyticsSource label::before {
+    flex-shrink: 0;
+    margin-inline-end: 10px;
+}
+
+#analytics-admin-datasources .analyticsSource input:disabled + label {
+    color: var(--color-text-maxcontrast);
+    cursor: default;
+}
+
+#analytics-admin-datasources .analyticsPolicyNotice:not([hidden]),
+#analytics-admin-datasources #analytics-policy-error:not(:empty) {
+    border-radius: 10px;
+    background: var(--color-background-dark);
+    padding: 12px 16px;
+    margin-block: 16px;
+}
+
+#analytics-admin-datasources .analyticsPolicyNotice:not([hidden]) {
+    position: relative;
+    padding-inline-start: 44px;
+}
+
+#analytics-admin-datasources .analyticsPolicyNotice::before {
+    position: absolute;
+    inset-inline-start: 14px;
+    top: 13px;
+    width: 20px;
+    height: 20px;
+    mask-image: url('../img/warning.svg');
+    mask-size: 18px;
+    background: var(--color-text-maxcontrast);
+}
+
+#analytics-admin-datasources #analytics-lifted,
+#analytics-admin-datasources #analytics-policy-error:not(:empty) {
+    color: var(--color-main-text);
+    font-weight: 700;
+}
+
+#content .analyticsAdminSection .analyticsDialogButtonrow {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+#analytics-admin-datasources #analytics-policy-status {
+    margin-inline-end: auto;
+    color: var(--color-text-maxcontrast);
+}
+
+#content .analyticsAdminSection .analyticsDialogButtonrow .button {
+    margin: 0;
+}
+
+@media (max-width: 600px) {
+    #content .analyticsAdminSection.section {
+        padding-inline: 16px;
+    }
+
+    #content .analyticsAdminSection .analyticsAdminHeading {
+        align-items: flex-start;
+        margin-bottom: 16px;
+    }
+
+    #content .analyticsAdminSection .analyticsModelCard {
+        padding-block: 10px;
+    }
+
+    #content .analyticsAdminSection .analyticsModelOption input {
+        top: 14px;
+    }
+}

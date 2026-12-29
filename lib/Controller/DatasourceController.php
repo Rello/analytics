@@ -17,6 +17,8 @@ use OCA\Analytics\Datasource\LocalCsv;
 use OCA\Analytics\Datasource\LocalSpreadsheet;
 use OCA\Analytics\Datasource\LocalJson;
 use OCA\Analytics\Datasource\Regex;
+use OCA\Analytics\Exception\DatasourceBlockedException;
+use OCA\Analytics\Service\DatasourcePolicy;
 use OCA\Analytics\Service\VariableService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\DataResponse;
@@ -25,7 +27,6 @@ use OCP\Files\NotFoundException;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUserSession;
-use OCP\IAppConfig;
 use Psr\Log\LoggerInterface;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 
@@ -41,8 +42,6 @@ class DatasourceController extends Controller {
 	/** @var IEventDispatcher */
 	private $dispatcher;
 	private $l10n;
-	/** @var IAppConfig */
-	protected $appConfig;
 	private VariableService $VariableService;
 	private IUserSession $userSession;
 
@@ -69,7 +68,7 @@ class DatasourceController extends Controller {
 		LocalSpreadsheet $LocalSpreadsheetService,
 		IL10N            $l10n,
 		IEventDispatcher $dispatcher,
-		IAppConfig       $appConfig,
+		private DatasourcePolicy $policy,
 		VariableService  $VariableService,
 		IUserSession     $userSession,
 	) {
@@ -84,7 +83,6 @@ class DatasourceController extends Controller {
 		$this->LocalSpreadsheetService = $LocalSpreadsheetService;
 		$this->dispatcher = $dispatcher;
 		$this->l10n = $l10n;
-		$this->appConfig = $appConfig;
 		$this->VariableService = $VariableService;
 		$this->userSession = $userSession;
 	}
@@ -185,10 +183,7 @@ class DatasourceController extends Controller {
 		if (in_array($datasourceId, [self::DATASET_TYPE_GROUP, self::DATASET_TYPE_INTERNAL_DB], true)) {
 			return;
 		}
-		$datasource = $this->getDatasources($datasourceId)[$datasourceId] ?? null;
-		if ($datasource === null) {
-			throw new \InvalidArgumentException($this->l10n->t('The selected data source is unavailable'));
-		}
+		$datasource = $this->resolve($datasourceId);
 		foreach ($datasource->getTemplate() as $field) {
 			if (in_array($field['type'] ?? null, ['valueList', 'tf'], true) && array_key_exists($field['id'], $options)) {
 				$this->validateValueList($field, $options[$field['id']]);
@@ -219,8 +214,11 @@ class DatasourceController extends Controller {
 		}
 
 		try {
+			$source = $this->resolve(self::DATASET_TYPE_LOCAL_SPREADSHEET);
 			$path = $this->VariableService->replaceDatasourceText($link);
-			return new DataResponse(['sheets' => $this->LocalSpreadsheetService->listWorksheetNames($user->getUID(), $path)]);
+			return new DataResponse(['sheets' => $source->listWorksheetNames($user->getUID(), $path)]);
+		} catch (DatasourceBlockedException $e) {
+			return new DataResponse(['sheets' => [], 'error' => $e->getMessage()], 400);
 		} catch (\Throwable $e) {
 			$this->logger->debug('Could not list spreadsheet sheets', ['exception' => $e]);
 			return new DataResponse(['sheets' => []], 400);
@@ -268,13 +266,16 @@ class DatasourceController extends Controller {
 	 * @param int $datasourceId
 	 * @param $datasetMetadata
 	 * @param bool $allowCacheValidation
-	 * @return array|NotFoundException
+	 * @return array
 	 */
 	#[NoAdminRequired]
 	public function read(int $datasourceId, $datasetMetadata, bool $allowCacheValidation = true) {
-		if (!$this->getDatasources()[$datasourceId]) {
-			$result['error'] = $this->l10n->t('Data source not available anymore');
-			return $result;
+		try {
+			$datasource = $this->resolve($datasourceId);
+		} catch (DatasourceBlockedException $e) {
+			return ['error' => $e->getMessage(), 'data' => [], 'blocked' => true];
+		} catch (\InvalidArgumentException $e) {
+			return ['error' => $e->getMessage(), 'data' => []];
 		}
 
 		$option = array();
@@ -299,7 +300,8 @@ class DatasourceController extends Controller {
 
 		try {
 			// read the data from the source
-			$result = $this->getDatasources()[$datasourceId]->readData($option);
+			$result = $datasource->readData($option);
+			unset($result['blocked']); // Only a policy decision can suppress a scheduled failure.
 			if (isset($result['cache']['notModified']) && $result['cache']['notModified'] === true) {
 				return $result;
 			}
@@ -462,11 +464,38 @@ class DatasourceController extends Controller {
 	 * @return array
 	 */
 	private function filterDisabledDatasources(array $datasources): array {
-		// Data sources can be disabled globally by their ID
-		// occ config:app:set analytics disabledDataSources --type=string --value="1,3,4"
-		$disabledString = $this->appConfig->getValueString('analytics', 'disabledDataSources');
-		$disabledArray = explode(',', $disabledString);
-		return array_diff_key($datasources, array_flip($disabledArray));
+		$policy = $this->policy->current();
+		return array_filter($datasources, static fn ($source, $id) => DatasourcePolicy::allows($policy, $id, $source::class), ARRAY_FILTER_USE_BOTH);
+	}
+
+	/** Discover the complete inventory without asking for user-specific options. */
+	public function inventory(): array {
+		$inventory = [];
+		foreach ($this->getOwnDatasources() + $this->getRegisteredDatasources(strict: true) as $id => $source) {
+			$inventory[$id] = ['id' => $id, 'name' => $source->getName(), 'class' => $source::class];
+		}
+		return $inventory;
+	}
+
+	public function assertAvailable(int $id): void {
+		if (!in_array($id, [self::DATASET_TYPE_GROUP, self::DATASET_TYPE_INTERNAL_DB], true)) {
+			$this->resolve($id);
+		}
+	}
+
+	private function resolve(int $id): object {
+		$source = $this->getOwnDatasources($id)[$id] ?? $this->getRegisteredDatasources($id)[$id] ?? null;
+		if ($source === null) {
+			throw new \InvalidArgumentException($this->l10n->t('The selected data source is unavailable'));
+		}
+		$policy = $this->policy->current();
+		if (!DatasourcePolicy::allows($policy, $id, $source::class)) {
+			if ($policy['mode'] === 'invalid') {
+				throw new \InvalidArgumentException($this->l10n->t('Data source settings could not be read. Contact your administrator.'));
+			}
+			throw new DatasourceBlockedException($this->l10n->t('Your administrator has disabled this data source.'));
+		}
+		return $source;
 	}
 
 	/**
@@ -500,27 +529,26 @@ class DatasourceController extends Controller {
 	 * @param int|null $datasourceType
 	 * @return array
 	 */
-	private function getRegisteredDatasources(?int $datasourceType = null) {
+	private function getRegisteredDatasources(?int $datasourceType = null, bool $strict = false) {
 		$dataSources = [];
 		$event = new DatasourceEvent();
 		$this->dispatcher->dispatchTyped($event);
 
 		foreach ($event->getDataSources() as $class) {
 			try {
-				$uniqueId = '99' . \OC::$server->get($class)->getId();
-
-				if ($datasourceType !== null && $datasourceType !== (int)$uniqueId) {
-					continue;
+				$source = \OC::$server->get($class);
+				$uniqueId = '99' . $source->getId();
+				if (!ctype_digit($uniqueId) || (string)(int)$uniqueId !== $uniqueId || isset($dataSources[$uniqueId])) {
+					throw new \InvalidArgumentException('Invalid or duplicate data source ID: ' . $uniqueId);
 				}
-				if (isset($dataSources[$uniqueId])) {
-					$this->logger->error(new \InvalidArgumentException('Data source with the same ID already registered: ' . \OC::$server->get($class)
-																																		 ->getName()));
-					continue;
+				if ($datasourceType === null || $datasourceType === (int)$uniqueId) {
+					$dataSources[$uniqueId] = $source;
 				}
-				$dataSources[$uniqueId] = \OC::$server->get($class);
-			} catch (\Error $e) {
-				$this->logger->error('Can not initialize data source: ' . json_encode($class));
-				$this->logger->error($e->getMessage());
+			} catch (\Throwable $e) {
+				$this->logger->error('Cannot initialize data source ' . $class, ['exception' => $e]);
+				if ($strict) {
+					throw $e;
+				}
 			}
 		}
 		return $dataSources;
