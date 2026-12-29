@@ -64,6 +64,7 @@ class ExternalCsv implements IDatasource
         $template[] = ['id' => 'hasHeader', 'name' => $this->l10n->t('Header row'), 'placeholder' => 'true-' . $this->l10n->t('Yes').'/false-'.$this->l10n->t('No'), 'type' => 'valueList'];
         $template[] = ['id' => 'offset', 'name' => $this->l10n->t('Ignore leading rows'), 'placeholder' => $this->l10n->t('Number of rows'), 'type' => 'number'];
         $template[] = ['id' => 'columns', 'name' => $this->l10n->t('Select columns'), 'placeholder' => $this->l10n->t('e.g. 1,2,4 or leave empty'), 'type' => 'columnPicker'];
+        $template[] = CsvNumberFormat::getTemplate($this->l10n);
         return $template;
     }
 
@@ -129,16 +130,17 @@ class ExternalCsv implements IDatasource
             $rows = array_slice($rows, 1);
         }
 
+        $parseCell = CsvNumberFormat::cellParser($option);
         $data = array();
         if (count($selectedColumns) !== 0) {
             // if only a subset of columns or fixed column values are set, they are replaced here
             $header = $this->minimizeRow($selectedColumns, $header);
             foreach ($rows as $row) {
-                $data[] = $this->minimizeRow($selectedColumns, array_map('trim', str_getcsv($row, $delimiter)));
+                $data[] = $this->minimizeRow($selectedColumns, array_map($parseCell, str_getcsv($row, $delimiter)));
             }
         } else {
             foreach ($rows as $row) {
-                $data[] = array_map('trim', str_getcsv($row, $delimiter));
+                $data[] = array_map($parseCell, str_getcsv($row, $delimiter));
             }
         }
         unset($rows);

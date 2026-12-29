@@ -53,7 +53,7 @@ const customColumnValues = ['Solar', 'Manual month'];
     const {reportId, datasetId} = await createReportFixture(page, reportName, {seed: true});
 
     steps.push('upload private CSV fixture');
-    uploaded = await uploadFileFixture(page, fileName, 'Date,Value\n2022-09-06,10\n2022-09-07,20', 'text/csv');
+    uploaded = await uploadFileFixture(page, fileName, 'Date;Value\n2022-09-06;1.234,50\n2022-09-06;2,50\n2022-09-07;20', 'text/csv');
 
     steps.push('open automation tab');
     await openReportAutomationTab(page, reportName, {reportId, datasetId});
@@ -98,9 +98,13 @@ const customColumnValues = ['Solar', 'Manual month'];
     await page.unroute(emptyPreviewUrl);
 
     steps.push('configure column picker');
+    assert.equal(await page.locator('#numberFormat').inputValue(), 'default');
+    await page.locator('#numberFormat').selectOption('comma');
     await clickFirst(page, ['#columns'], 'columns dialog');
     await page.locator('.analyticsDialogHeader, #analyticsDialogContainer h2').filter({ hasText: 'Column Picker' }).first()
       .waitFor({ state: 'visible', timeout: 10000 });
+    // Both amounts for the first day must be parsed before aggregation.
+    assert.equal(await page.locator('#sortable-list > li').nth(1).locator('span').nth(1).textContent(), '1237');
     await page.locator('[id="1"]').first().check();
     for (const value of customColumnValues) {
       await clickFirst(page, ['#addColumnButton'], 'add custom column');
@@ -193,6 +197,7 @@ const customColumnValues = ['Solar', 'Manual month'];
     assert.equal(await page.locator('#dataloadDetail').getAttribute('data-dataload-id'), dataloadId);
     assert.equal(await page.locator('#dataloadSchedule').inputValue(), 'd');
     assert.equal(await page.locator('#columns').inputValue(), editedColumnsValue);
+    assert.equal(await page.locator('#numberFormat').inputValue(), 'comma');
 
     steps.push('cleanup local csv dataload');
     await deleteCurrentDataloadEntry(page, datasetId, dataloadId);

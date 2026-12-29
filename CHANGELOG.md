@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Choose a decimal comma or decimal point for numbers in local and external CSV files. Existing reports keep their current behavior. [#627](https://github.com/Rello/analytics/issues/627)
 - Full OCS API support for all app features.
 - Support for the Nextcloud Assistent Agent.
 - Enhance share audit log entries so administrators can filter sharing events on Nextcloud 36. [#630](https://github.com/Rello/analytics/pull/630) by @AndyScherzinger

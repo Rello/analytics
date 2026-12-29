@@ -63,6 +63,7 @@ class LocalCsv implements IDatasource
         $template[] = ['id' => 'hasHeader', 'name' => $this->l10n->t('Header row'), 'placeholder' => 'true-' . $this->l10n->t('Yes').'/false-'.$this->l10n->t('No'), 'type' => 'valueList'];
         $template[] = ['id' => 'offset', 'name' => $this->l10n->t('Ignore leading rows'), 'placeholder' => $this->l10n->t('Number of rows'), 'type' => 'number'];
         $template[] = ['id' => 'columns', 'name' => $this->l10n->t('Select columns'), 'placeholder' => $this->l10n->t('e.g. 1,2,4 or leave empty'), 'type' => 'columnPicker'];
+        $template[] = CsvNumberFormat::getTemplate($this->l10n);
         $template[] = ['id' => 'timestamp', 'name' => $this->l10n->t('Timestamp of data load'), 'placeholder' => 'false-' . $this->l10n->t('No') . '/true-' . $this->l10n->t('Current time') . '/filename-' . $this->l10n->t('From filename'), 'type' => 'valueList'];
         return $template;
     }
@@ -113,16 +114,17 @@ class LocalCsv implements IDatasource
             $rows = array_slice($rows, 1);
         }
 
+        $parseCell = CsvNumberFormat::cellParser($option);
         $data = array();
         if (count($selectedColumns) !== 0) {
             // if only a subset of columns or fixed column values are set, they are replaced here
             $header = $this->minimizeRow($selectedColumns, $header);
             foreach ($rows as $row) {
-                $data[] = $this->minimizeRow($selectedColumns, array_map('trim', str_getcsv($row, $delimiter)));
+                $data[] = $this->minimizeRow($selectedColumns, array_map($parseCell, str_getcsv($row, $delimiter)));
             }
         } else {
             foreach ($rows as $row) {
-                $columns = array_map('trim', str_getcsv($row, $delimiter));
+                $columns = array_map($parseCell, str_getcsv($row, $delimiter));
                 if (count($columns) === 1) {
                     $columns[2] = end($columns);
                     $columns[1] = null;
