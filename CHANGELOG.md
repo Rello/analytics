@@ -6,6 +6,7 @@
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
 
 ### Fixed
+- Return stored true values in flexible datasets as true, so that Boolean columns and reports that group or sort by them are correct.
 - Give datasource previews and data load simulations a consistent, responsive width and a single Close action.
 - Run start-of-day data loads on their saved schedule and prevent repeat runs within the same start-of-day or end-of-day window.
 - Use the correct minutes, week starts and month boundaries in relative date filters and resolve date variables in threshold notifications.
