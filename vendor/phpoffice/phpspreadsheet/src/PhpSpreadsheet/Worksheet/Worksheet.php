@@ -1460,9 +1460,9 @@ class Worksheet
 
         // Fetch dimensions
         if (!isset($this->columnDimensions[$column])) {
+            $columnIndex = Coordinate::columnIndexFromString($column);
             $this->columnDimensions[$column] = new ColumnDimension($column);
 
-            $columnIndex = Coordinate::columnIndexFromString($column);
             if ($this->cachedHighestColumn < $columnIndex) {
                 $this->cachedHighestColumn = $columnIndex;
             }
@@ -3603,8 +3603,13 @@ class Worksheet
         $this->calculateArrays($calculateFormulas);
 
         //    Identify the range that we need to extract from the worksheet
-        $maxCol = $this->getHighestColumn();
-        $maxRow = $this->getHighestRow();
+        if ($this->parent?->getUseHighestDataColumn()) {
+            $maxCol = $this->getHighestDataColumn();
+            $maxRow = $this->getHighestDataRow();
+        } else {
+            $maxCol = $this->getHighestColumn();
+            $maxRow = $this->getHighestRow();
+        }
 
         // Return
         return $this->rangeToArray("A1:{$maxCol}{$maxRow}", $nullValue, $calculateFormulas, $formatData, $returnCellRef, $ignoreHidden, $reduceArrays, $lessFloatPrecision, $oldCalculatedValue);
@@ -3693,7 +3698,8 @@ class Worksheet
      */
     public static function extractSheetTitle(?string $range, bool $returnRange = false, bool $unapostrophize = false): array|null|string
     {
-        if (empty($range)) {
+        // not empty(): "0" is a valid range string (e.g. the 0 in 0:0)
+        if ($range === null || $range === '') {
             return $returnRange ? [null, null] : null;
         }
 

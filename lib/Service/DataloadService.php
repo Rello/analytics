@@ -84,6 +84,11 @@ class DataloadService
         return $this->DataloadMapper->create((int)$datasetId, $datasourceId);
     }
 
+    /** Return the current user’s stored dataload configuration. */
+    public function readOwnConfiguration(int $dataloadId): array {
+        return $this->DataloadMapper->readOwnById($dataloadId) ?: [];
+    }
+
     /**
      * get all data loads for a dataset or report
      *

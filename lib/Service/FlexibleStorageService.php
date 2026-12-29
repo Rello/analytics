@@ -959,7 +959,7 @@ class FlexibleStorageService {
 				continue;
 			}
 			foreach ($measureIndexes as $index) {
-				$others[$othersKey][$index] = $this->decimalAdd((string)$others[$othersKey][$index], (string)($row[$index] ?? '0'));
+				$others[$othersKey][$index] = $this->decimalAdd((string)($others[$othersKey][$index] ?? '0'), (string)($row[$index] ?? '0'));
 			}
 		}
 		return array_merge($result, array_values($others));
@@ -987,9 +987,10 @@ class FlexibleStorageService {
 				}
 				if ($a === null || $b === null) {
 					$comparison = $a === null ? -1 : 1;
-				} elseif ($item['column']['role'] === 'measure' || in_array($item['column']['type'], ['decimal', 'boolean'], true)) {
+				} elseif ($item['column']['role'] === 'measure' || $item['column']['type'] === 'decimal') {
 					$comparison = $this->decimalCompare((string)$a, (string)$b);
 				} else {
+					// A Boolean dimension sorts as '' (false), '1' (true) and the Top-N label 'others'.
 					$comparison = strcmp((string)$a, (string)$b);
 				}
 				if ($comparison !== 0) {
@@ -1127,7 +1128,7 @@ class FlexibleStorageService {
 		}
 		return match ($column['type']) {
 			'decimal' => (string)$value,
-			'boolean' => (string)$value === '1',
+			'boolean' => (float)$value === 1.0,
 			'date' => substr((string)$value, 0, 10),
 			'datetime' => str_replace(' ', 'T', substr((string)$value, 0, 19)) . 'Z',
 			default => (string)$value,

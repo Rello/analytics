@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+### Added
+- Create and edit reports, datasets, data load configurations, and Panoramas through the OCS API, with datasource discovery, navigation groups, protected writes, and owner-only access to connection settings.
+
 ### Changed
 - Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
 
 ### Fixed
 - Preserve small percentages when importing spreadsheets instead of rounding them to zero.
+- Return stored true values in flexible datasets as true, so that Boolean columns and reports that group or sort by them are correct.
 - Give datasource previews and data load simulations a consistent, responsive width and a single Close action.
 - Run start-of-day data loads on their saved schedule and prevent repeat runs within the same start-of-day or end-of-day window.
 - Use the correct minutes, week starts and month boundaries in relative date filters and resolve date variables in threshold notifications.
