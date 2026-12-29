@@ -313,61 +313,78 @@ class DataloadService
 	            return $flexibleResult;
 	        }
 
-        // "delete all date before loading" is true in the data source options
-        // in this case, bulkInsert is additionally set to true. Then no further checks for existing records are needed
-        // to reduce db selects
-        if (isset($option['delete']) and $option['delete'] === 'true') {
-            $this->StorageService->delete($datasetId, '*', '*', $dataloadMetadata['user_id']);
-            $bulkInsert = true;
+        $replace = ($option['delete'] ?? 'false') === 'true';
+        $userId = $dataloadMetadata['user_id'];
+        if (!is_array($result['data'] ?? null)) {
+            return ['insert' => 0, 'update' => 0, 'delete' => 0, 'error' => 1, 'message' => 'Invalid data source result'];
         }
 
-        // if the data set has no data, it is the same as the delete all option
-        // in this case, bulkInsert is set to true. Then no further checks for existing records are needed
-        // to reduce db selects
-        $numberOfRecords = $this->StorageService->getRecordCount($datasetId, $dataloadMetadata['user_id']);
-        if ($numberOfRecords['count'] === 0) {
+        // Both cases can skip checking for existing rows, but only explicit replacements are atomic.
+        if ($replace || $this->StorageService->getRecordCount($datasetId, $userId)['count'] === 0) {
             $bulkInsert = true;
         }
-
-        // Feature not yet available
-        if (isset($option['aggregation']) and $option['aggregation'] !== 'overwrite') {
+        if (isset($option['aggregation']) && $option['aggregation'] !== 'overwrite') {
             $aggregation = $option['aggregation'];
         }
 
-        // collect mass updates to reduce statements to the database
+        $deferredThresholds = $replace ? [] : null;
         $this->DataloadMapper->beginTransaction();
-        foreach ($result['data'] as $row) {
-            // only one column is not possible
-            if (count($row) === 1) {
-                $this->logger->info('loading data with only one column is not possible. This is a data load for the dataset: ' . $datasetId);
-                $error = $error + 1;
-				$errorMessages[] = 'Data rows with only one column cannot be loaded';
-                continue;
+        try {
+            if ($replace) {
+                // The deletion and its report version change must roll back with the rows.
+                $this->StorageService->delete($datasetId, '*', '*', $userId);
             }
+            foreach ($result['data'] as $row) {
+                if (!is_array($row) || count($row) < 2) {
+                    $error++;
+                    $errorMessages[] = 'Data rows with only one column cannot be loaded';
+                    if ($replace) {
+                        break;
+                    }
+                    continue;
+                }
 
-			if (count($row) === 2) {
-				// If only 2 columns, insert null in the middle and move value to the last column
-				$row = [$row[0], null, $row[1]];
-			} elseif (count($row) > 3) {
-				// If more than 3 columns, keep the first two and the last one
-				$row = [$row[0], $row[1], $row[count($row) - 1]];
-			}
+                // Keep the first two dimensions and the last value. Two-column rows have no second dimension.
+                $action = $this->StorageService->update(
+                    $datasetId, $row[0], count($row) > 2 ? $row[1] : null, $row[count($row) - 1],
+                    $userId, $bulkInsert, $aggregation, false, $deferredThresholds
+                );
+                $insert += $action['insert'];
+                $update += $action['update'];
+                $error += $action['error'];
+                if ($action['error'] !== 0) {
+                    if (is_string($action['message'] ?? null) && trim($action['message']) !== '') {
+                        $errorMessages[] = $action['message'];
+                    }
+                    if ($replace) {
+                        break;
+                    }
+                }
 
-            $action = $this->StorageService->update($datasetId, $row[0], $row[1], $row[2], $dataloadMetadata['user_id'], $bulkInsert, $aggregation, false);
-            $insert = $insert + $action['insert'];
-            $update = $update + $action['update'];
-            $error = $error + $action['error'];
-			if ($action['error'] !== 0 && is_string($action['message'] ?? null) && trim($action['message']) !== '') {
-				$errorMessages[] = $action['message'];
-			}
-
-            if ($currentCount % $bulkSize === 0) {
+                if (!$replace && $currentCount % $bulkSize === 0) {
+                    $this->DataloadMapper->commit();
+                    $this->DataloadMapper->beginTransaction();
+                }
+                if ($action['error'] === 0) $currentCount++;
+            }
+            if (!$replace || $error === 0) {
                 $this->DataloadMapper->commit();
-                $this->DataloadMapper->beginTransaction();
             }
-            if ($action['error'] === 0) $currentCount++;
+        } catch (\Throwable $e) {
+            $this->DataloadMapper->rollBack();
+            throw $e;
         }
-        $this->DataloadMapper->commit();
+
+        if ($replace && $error > 0) {
+            $this->DataloadMapper->rollBack();
+            $insert = $update = 0;
+        } elseif ($replace && $deferredThresholds !== []) {
+            $thresholds = $this->StorageService->evaluateThresholds($datasetId, $deferredThresholds);
+            $error = $thresholds['error'];
+            if ($error > 0) {
+                $errorMessages[] = $thresholds['message'];
+            }
+        }
 
         $result = [
             'insert' => $insert,
@@ -383,7 +400,9 @@ class DataloadService
 
 		// Update the Context Chat backend
 		if ($insert > 0 || $update > 0) {
-			$this->ReportService->increaseVersionByDataset($datasetId);
+			if (!$replace) {
+				$this->ReportService->increaseVersionByDataset($datasetId);
+			}
 			$this->DatasetService->provider($datasetId);
 		}
 

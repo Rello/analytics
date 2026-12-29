@@ -139,6 +139,7 @@ class StorageService {
 	 * @param string|null $user_id
 	 * @param $bulkInsert
 	 * @param $aggregation
+	 * @param array|null $deferredThresholds Collect normalized rows for evaluation after a replacement commits.
 	 * @return array
 	 * @throws Exception
 	 */
@@ -150,7 +151,8 @@ class StorageService {
 		?string $user_id = null,
 				$bulkInsert = null,
 				$aggregation = null,
-		bool    $increaseVersion = true
+		bool    $increaseVersion = true,
+		?array  &$deferredThresholds = null
 	) {
 		$this->requireLegacy($datasetId);
 		TODO:
@@ -193,19 +195,13 @@ class StorageService {
 			$errorMessage = 'Last field must be a valid number';
 		}
 
-		// get all reports for the dataset and evaluate their thresholds for push notifications
-		if ($error === 0) {
-			try {
-				foreach ($this->ReportService->reportsForDataset($datasetId) as $report) {
-					$validateResult = $this->ThresholdService->validate($report['id'], $dimension1, $dimension2, $value, $insert);
-					if ($validateResult !== null) $validate = $validateResult;
-				}
-			} catch (\Exception $e) {
-				// The row was already stored. Preserve its count so batch callers refresh the reports.
-				$error = 1;
-				$errorMessage = 'Threshold evaluation failed after saving data';
-				$this->logger->error($errorMessage, ['datasetId' => $datasetId, 'exception' => $e]);
-			}
+		if ($error === 0 && $deferredThresholds !== null) {
+			$deferredThresholds[] = [$dimension1, $dimension2, $value, $insert];
+		} elseif ($error === 0) {
+			$thresholds = $this->evaluateThresholds($datasetId, [[$dimension1, $dimension2, $value, $insert]]);
+			$validate = $thresholds['validate'];
+			$error = $thresholds['error'];
+			$errorMessage = $thresholds['message'] ?? '';
 		}
 
 		$result = [
@@ -217,6 +213,29 @@ class StorageService {
 		if ($errorMessage !== '') {
 			$result['message'] = $errorMessage;
 			$result['invalidNumber'] = $value === false;
+		}
+		return $result;
+	}
+
+	/**
+	 * @param list<array{mixed, mixed, string, int}> $rows
+	 * @return array{validate: string, error: int, message?: string}
+	 */
+	public function evaluateThresholds(int $datasetId, array $rows): array {
+		$result = ['validate' => '', 'error' => 0];
+		foreach ($rows as [$dimension1, $dimension2, $value, $insert]) {
+			try {
+				$reports ??= $this->ReportService->reportsForDataset($datasetId);
+				foreach ($reports as $report) {
+					$match = $this->ThresholdService->validate($report['id'], $dimension1, $dimension2, $value, $insert);
+					if ($match !== null) $result['validate'] = $match;
+				}
+			} catch (\Throwable $e) {
+				// The row was saved. Keep its count and continue with the remaining rows.
+				$result['error']++;
+				$result['message'] = 'Threshold evaluation failed after saving data';
+				$this->logger->error($result['message'], ['datasetId' => $datasetId, 'exception' => $e]);
+			}
 		}
 		return $result;
 	}

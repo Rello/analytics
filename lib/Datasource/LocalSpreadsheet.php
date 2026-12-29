@@ -186,7 +186,7 @@ class LocalSpreadsheet implements IDatasource {
 	}
 
 	private function getCacheMetadata(array $option, int $mtime): array {
-		$currentCacheKey = 'lsx-v2-' . md5($option['link'] . '|' . $mtime);
+		$currentCacheKey = 'lsx-v3-' . md5($option['link'] . '|' . $mtime);
 		$clientCacheKey = isset($option['cacheKey']) ? trim((string)$option['cacheKey'], '"') : '';
 
 		return [

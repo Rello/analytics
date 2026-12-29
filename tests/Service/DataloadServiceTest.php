@@ -5,13 +5,16 @@ use OCA\Analytics\Activity\ActivityManager;
 use OCA\Analytics\BackgroundJob\StartOfDay;
 use OCA\Analytics\Controller\DatasourceController;
 use OCA\Analytics\Db\DataloadMapper;
+use OCA\Analytics\Db\StorageMapper;
 use OCA\Analytics\Notification\NotificationManager;
 use OCA\Analytics\Service\DataloadService;
 use OCA\Analytics\Service\DatasetService;
+use OCA\Analytics\Service\FlexibleStorageService;
 use OCA\Analytics\Service\ReportService;
 use OCA\Analytics\Service\StorageService;
+use OCA\Analytics\Service\ThresholdService;
 use OCA\Analytics\Service\VariableService;
-use OCA\Analytics\Service\FlexibleStorageService;
+use OCA\Analytics\Storage\DatasetStorageResolver;
 use OCA\Analytics\Tests\Stubs\FakeL10N;
 use OCP\AppFramework\Http\NotFoundResponse;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -384,6 +387,114 @@ class DataloadServiceTest extends TestCase {
 
 		$this->assertSame(1, $result['error']);
 		$this->assertSame('Last field must be a valid number', $result['message']);
+	}
+
+	/** @dataProvider classicLoadCases */
+	public function testClassicLoadPreservesCommittedRows(array $rows, bool $replace, array $expected, int $errors, ?string $message = null): void {
+		// Share a transaction between the job and fact mappers, as in Nextcloud.
+		$db = new \PDO('sqlite::memory:');
+		$db->exec("CREATE TABLE facts (dataset INTEGER, label TEXT CHECK (label <> 'rejected'), value NUMERIC)");
+		$db->exec("INSERT INTO facts VALUES (11, 'old', 12), (12, 'other', 7)");
+		$db->exec('CREATE TABLE report (version INTEGER)');
+		$db->exec('INSERT INTO report VALUES (42)');
+		$jobs = $this->createMock(DataloadMapper::class);
+		$jobs->method('readOwnById')->with(42)->willReturn([
+			'datasource' => DatasourceController::DATASET_TYPE_LOCAL_SPREADSHEET, 'dataset' => 11,
+			'user_id' => 'u1', 'option' => json_encode(['delete' => $replace ? 'true' : 'false']),
+		]);
+		foreach (['beginTransaction', 'commit', 'rollBack'] as $method) {
+			$jobs->method($method)->willReturnCallback([$db, $method]);
+		}
+		$source = $this->createMock(DatasourceController::class);
+		$source->method('read')->willReturn(['header' => ['Item', 'Rate'], 'data' => $rows, 'error' => 0]);
+
+		$facts = $this->createMock(StorageMapper::class);
+		$facts->method('getRecordCount')->willReturn(['count' => 1]);
+		$facts->method('delete')->with(11, '*', '*', 'u1')->willReturnCallback(static function (int $dataset) use ($db) {
+			return $db->prepare('DELETE FROM facts WHERE dataset = ?')->execute([$dataset]);
+		});
+		$facts->method('create')->willReturnCallback(static function ($dataset, $label, $dimension, $value) use ($db) {
+			$db->prepare('INSERT INTO facts VALUES (?, ?, ?)')->execute([$dataset, $label, $value]);
+			return 'insert';
+		});
+		$resolver = $this->createMock(DatasetStorageResolver::class);
+		$resolver->method('resolve')->willReturn(['mode' => DatasetStorageResolver::LEGACY]);
+		$variables = $this->createMock(VariableService::class);
+		$variables->method('replaceTextVariablesSingle')->willReturnArgument(0);
+		$reports = $this->createMock(ReportService::class);
+		$reports->method('reportsForDataset')->willReturn([['id' => 9]]);
+		$reports->method('increaseVersionByDataset')->with(11)->willReturnCallback(
+			static fn () => $db->exec('UPDATE report SET version = version + 1') === 1
+		);
+		$thresholds = $this->createMock(ThresholdService::class);
+		$notifications = [];
+		$thresholds->method('validate')->willReturnCallback(
+			static function ($report, $label, $dimension, $value) use (&$notifications, $db) {
+				$notifications[] = [$label, (float)$value, $db->inTransaction()];
+				if ($label === 'alert failure') {
+					throw new \RuntimeException('Notification failed');
+				}
+			}
+		);
+		$storage = new StorageService(new NullLogger(), $facts, $resolver, $this->createMock(FlexibleStorageService::class), $thresholds, $variables, $reports);
+		$datasets = $this->createMock(DatasetService::class);
+		$written = array_diff_key($expected, ['old' => true]);
+		$datasets->expects($written ? $this->once() : $this->never())->method('provider')->with(11);
+		$service = $this->createService($source, $jobs, $datasets, $reports, $storage);
+
+		$result = $service->execute(42);
+
+		$this->assertFalse($db->inTransaction());
+		$this->assertSame($expected === ['old' => 12] ? 42 : 43, $db->query('SELECT version FROM report')->fetchColumn());
+		$this->assertSame($expected, $db->query('SELECT label, value FROM facts WHERE dataset = 11 ORDER BY label')->fetchAll(\PDO::FETCH_KEY_PAIR));
+		$this->assertSame(['other' => 7], $db->query('SELECT label, value FROM facts WHERE dataset = 12')->fetchAll(\PDO::FETCH_KEY_PAIR));
+		$this->assertSame(count($written), $result['insert']);
+		$this->assertSame(0, $result['update']);
+		$this->assertSame($errors, $result['error']);
+		$this->assertSame($message, $result['message'] ?? null);
+		$this->assertSame(count($written), count($notifications));
+		foreach ($notifications as [$label, $value, $inTransaction]) {
+			$this->assertSame($written[$label], $value);
+			if ($replace) {
+				$this->assertFalse($inTransaction);
+			}
+		}
+	}
+
+	public static function classicLoadCases(): array {
+		$valid = ['A', 0.25];
+		$invalid = ['B', '#DIV/0!'];
+		$message = 'Last field must be a valid number';
+		return [
+			'invalid percentage' => [[['B', 'N/A']], true, ['old' => 12], 1, $message],
+			'formula error after a full batch' => [[...array_fill(0, 501, $valid), $invalid], true, ['old' => 12], 1, $message],
+			'storage failure' => [[$valid, ['rejected', 1]], true, ['old' => 12], 1, 'Storage operation failed; see preceding Analytics log entry'],
+			'short row' => [[$valid, ['B']], true, ['old' => 12], 1, 'Data rows with only one column cannot be loaded'],
+			'valid replacement' => [[$valid], true, ['A' => 0.25], 0],
+			'threshold failure after commit' => [[['alert failure', 0.5], $valid], true, ['A' => 0.25, 'alert failure' => 0.5], 1, 'Threshold evaluation failed after saving data'],
+			'empty replacement' => [[], true, [], 0],
+			'ordinary load keeps valid rows' => [[$valid, $invalid], false, ['A' => 0.25, 'old' => 12], 1, $message],
+		];
+	}
+
+	public function testClassicReplacementRollsBackOnException(): void {
+		$jobs = $this->createMock(DataloadMapper::class);
+		$jobs->method('getDataloadById')->with(42)->willReturn([
+			'datasource' => DatasourceController::DATASET_TYPE_LOCAL_CSV, 'dataset' => 11,
+			'user_id' => 'u2', 'option' => '{"delete":"true"}',
+		]);
+		$jobs->expects($this->once())->method('beginTransaction');
+		$jobs->expects($this->once())->method('rollBack');
+		$jobs->expects($this->never())->method('commit');
+		$source = $this->createMock(DatasourceController::class);
+		$source->method('read')->willReturn(['data' => [['A', 1]], 'error' => 0]);
+		$storage = $this->createMock(StorageService::class);
+		$storage->expects($this->once())->method('delete')->with(11, '*', '*', 'u2')->willReturn(true);
+		$storage->expects($this->once())->method('update')->willThrowException(new \RuntimeException('Write interrupted'));
+		$service = $this->createService($source, $jobs, storageService: $storage);
+
+		$this->expectExceptionMessage('Write interrupted');
+		$service->execute(42, null, false);
 	}
 
 	/** @dataProvider registeredSources */
