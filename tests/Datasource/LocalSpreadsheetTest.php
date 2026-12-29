@@ -46,6 +46,27 @@ class LocalSpreadsheetTest extends TestCase {
 		$this->assertSame('Spreadsheet range is too large', $method->invoke($spreadsheet, 'A1:A9999999'));
 	}
 
+	public function testConvertExcelDatePreservesPercentagePrecision(): void {
+		$datasource = new LocalSpreadsheet(
+			new FakeL10N(),
+			new NullLogger(),
+			$this->createMock(\OCP\Files\IRootFolder::class)
+		);
+		$spreadsheet = new Spreadsheet();
+		$sheet = $spreadsheet->getActiveSheet();
+		$sheet->fromArray([[0.00033, 0.0009, -0.00042, 0, 0.25]], null, 'A1', true);
+		$sheet->getStyle('A1:E1')->getNumberFormat()->setFormatCode('0.000%');
+		$values = $sheet->rangeToArray('A1:E1', null, true, true, false);
+
+		$method = new \ReflectionMethod(LocalSpreadsheet::class, 'convertExcelDate');
+		$method->setAccessible(true);
+
+		$this->assertSame(
+			[[0.00033, 0.0009, -0.00042, 0.0, 0.25]],
+			$method->invoke($datasource, $spreadsheet, $values, 'A1:E1')
+		);
+	}
+
 	public function testConvertExcelDateReturnsCanonicalDateAndTimeValues(): void {
 		$datasource = new LocalSpreadsheet(
 			new FakeL10N(),

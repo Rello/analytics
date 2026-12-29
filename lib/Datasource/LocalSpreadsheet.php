@@ -290,9 +290,11 @@ class LocalSpreadsheet implements IDatasource {
 				$excelFormat = $cell->getStyle()->getNumberFormat()->getFormatCode();
 
 				if (preg_match('/%/', $excelFormat)) {
-					// Convert percentage to decimal value
+					// Spreadsheet percentages are already stored as fractions.
 					$cellValue = $cell->getCalculatedValue();
-					$values[$rowIndex][$columnIndex] = round($cellValue, 2);
+					if (is_numeric($cellValue)) {
+						$values[$rowIndex][$columnIndex] = (float)$cellValue;
+					}
 				} elseif (Date::isDateTime($cell)) {
 					// handle date values
 					$excelFormat = rtrim($excelFormat, ";@");
