@@ -3,29 +3,25 @@
 ## Unreleased
 
 ### Added
-- Create and edit reports, datasets, data load configurations, and Panoramas through the OCS API, with datasource discovery, navigation groups, protected writes, and owner-only access to connection settings.
+- Full OCS API support for all app features.
+- Support for the Nextcloud Assistent Agent.
+- Enhance share audit log entries so administrators can filter sharing events on Nextcloud 36. [#630](https://github.com/Rello/analytics/pull/630) by @AndyScherzinger
 
 ### Changed
-- Update PhpSpreadsheet to 5.12.0 for fixes to spreadsheet imports and formula evaluation.
-- Keep up to ten decimal places in classic datasets without adding trailing zeros to existing reports.
+- Enhance value precision to ten decimal places in stored datasets.
+- Update PhpSpreadsheet to 5.13.0 for spreadsheet import and formula fixes.
 
 ### Fixed
-- Keep existing classic dataset rows when a replacement data load fails.
-- Preserve small percentages when importing spreadsheets and refresh cached reports that showed them as zero.
-- Return stored true values in flexible datasets as true, so that Boolean columns and reports that group or sort by them are correct.
-- Give datasource previews and data load simulations a consistent, responsive width and a single Close action.
-- Run start-of-day data loads on their saved schedule and prevent repeat runs within the same start-of-day or end-of-day window.
-- Use the correct minutes, week starts and month boundaries in relative date filters and resolve date variables in threshold notifications.
-- Report rejected rows in classic V4 data uploads and refresh reports for rows that were saved.
-- Reject blank V4 deletion filters that could otherwise remove unrelated rows.
-- Preserve Panorama filters and the columns used by scheduled deletions when migrating a user’s data.
+- Preserve small percentages in spreadsheet imports. [#637](https://github.com/Rello/analytics/pull/637) by @monlex13
+- Prevent duplicate runs within each start-of-day or end-of-day window.
+- Preserve true values in flexible datasets so reports group and sort Boolean columns correctly. [#636](https://github.com/Rello/analytics/pull/636) by @and910805
+- Remove all Analytics data when deleting a user from the command line.
 - Redirect visitors to sign in when a public report link has been revoked.
-- Finish removing Analytics data when an administrator deletes a user from the command line.
-- Keep navigation sections and folders open when deleting a report, even if you also delete its dataset.
-- Keep the beginning of long navigation names visible when their writing direction differs from the interface.
-- Keep Quickstart labels readable in dark mode.
-- Align navigation icons with right-to-left labels and keep the mobile drawer fully visible.
-- Keep gauge, doughnut, and grouped chart legends readable in dark mode.
+- Fit datasource previews and data load simulations to the window and show a single Close button.
+- Keep navigation sections and folders open when deleting a report with or without its dataset.
+- Align navigation icons in RTL layouts, preserve the start of long mixed-direction labels, and keep the mobile drawer fully visible.
+- Improve dark mode contrast for Quickstart labels and legends in gauge, doughnut, and grouped charts.
+- Correct the spelling of JavaScript in the app and public report pages. [#629](https://github.com/Rello/analytics/pull/629) by @rakekniven
 
 ## 7.3.0 - 2026-11-25
 
