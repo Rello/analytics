@@ -18,6 +18,15 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 class StorageServiceTest extends TestCase {
+	public function testUpdatePreservesSpreadsheetFractions(): void {
+		$mapper = $this->createMock(StorageMapper::class);
+		$mapper->expects($this->once())->method('create')
+			->with(42, 'Solar', 'September', '0.00033')->willReturn('insert');
+
+		$result = $this->createService($mapper)->update(42, 'Solar', 'September', 0.00033);
+		$this->assertSame(1, $result['insert']);
+	}
+
 	public function testUpdateReturnsInvalidNumericValueReason(): void {
 		$storageMapper = $this->createMock(StorageMapper::class);
 		$storageMapper->expects($this->never())->method('create');

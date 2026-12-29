@@ -23,6 +23,19 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 class DataloadServiceTest extends TestCase {
+	public function testManualEntryAndClipboardPreserveThreeFractionalDigits(): void {
+		$datasets = $this->createMock(DatasetService::class);
+		$datasets->method('readOwn')->willReturn(['id' => 42]);
+		$storage = $this->createMock(StorageService::class);
+		$storage->expects($this->exactly(2))->method('update')->with(42, 'A', 'B', '12.345')
+			->willReturn(['insert' => 1, 'update' => 0, 'validate' => '']);
+		$service = $this->createService($this->createMock(DatasourceController::class),
+			$this->createMock(DataloadMapper::class), $datasets, storageService: $storage);
+
+		$this->assertSame(1, $service->updateData(42, 'A', 'B', '12.345', true)['insert']);
+		$this->assertSame(1, $service->importClipboard(42, 'A;B;12.345', true)['insert']);
+	}
+
 	/** @dataProvider invalidDeletionOptions */
 	public function testInvalidStoredDeletionJobCannotCountOrDeleteRows(string $options): void {
 		$loads = $this->createMock(DataloadMapper::class);

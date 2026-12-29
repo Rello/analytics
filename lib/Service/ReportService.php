@@ -14,6 +14,7 @@ use OCA\Analytics\Db\DataloadMapper;
 use OCA\Analytics\Db\ReportMapper;
 use OCA\Analytics\Db\StorageMapper;
 use OCA\Analytics\Db\ThresholdMapper;
+use OCA\Analytics\Storage\ClassicDecimal;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\DB\Exception;
 use OCP\Files\IRootFolder;
@@ -522,6 +523,18 @@ class ReportService {
 			|| isset($data['flexible'])
 		);
 
+		if (!$isFlexible) {
+			foreach (($data['data'] ?? []) as $index => $row) {
+				if (isset($row[2])) {
+					$valueForStorage = ClassicDecimal::normalize($row[2]);
+					if ($valueForStorage === false) {
+						throw new \InvalidArgumentException($this->l10n->t('Last field must be a valid number'));
+					}
+					$data['data'][$index][2] = $valueForStorage;
+				}
+			}
+		}
+
 		if ($type === DatasourceController::DATASET_TYPE_INTERNAL_DB) { // New dataset
 			if ($isFlexible) {
 				$exportedColumns = $exportedDataset['columns'] ?? ($data['flexible']['columns'] ?? []);
@@ -573,7 +586,6 @@ class ReportService {
 			isset($threshold['severity']) ? $severity = $threshold['severity'] : $severity = null;
 			isset($threshold['coloring']) ? $coloring = $threshold['coloring'] : $coloring = 'row';
 			$sourceColumnRef = $this->remapFlexibleValue($threshold['source_column_ref'] ?? null, $columnMap);
-			$value = $this->floatvalue($value);
 			$this->ThresholdMapper->create($reportId, $dimension, $value, $option, $severity, $coloring, $sourceColumnRef);
 		}
 
@@ -769,23 +781,6 @@ class ReportService {
 	 */
 	public function increaseVersionByDataset(int $datasetId): bool {
 		return $this->ReportMapper->increaseVersionByDataset($datasetId);
-	}
-
-	private function floatvalue($val) {
-		// if value is a 3 digit comma number with one leading zero like 0,111, it should not go through the 1000 separator removal
-		if (preg_match('/(?<=\b0)\,(?=\d{3}\b)/', $val) === 0 && preg_match('/(?<=\b0)\.(?=\d{3}\b)/', $val) === 0) {
-			// remove , as 1000 separator
-			$val = preg_replace('/(?<=\d)\,(?=\d{3}\b)/', '', $val);
-			// remove . as 1000 separator
-			$val = preg_replace('/(?<=\d)\.(?=\d{3}\b)/', '', $val);
-		}
-		// convert remaining comma to decimal point
-		$val = str_replace(",", ".", $val);
-		if (is_numeric($val)) {
-			return number_format(floatval($val), 2, '.', '');
-		} else {
-			return false;
-		}
 	}
 
 }

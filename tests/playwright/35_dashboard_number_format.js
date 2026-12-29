@@ -22,6 +22,11 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
             for (const asset of ['visualization.js', 'dashboard.js']) {
                 await page.addScriptTag({path: path.resolve(__dirname, '../../js', asset)});
             }
+            assert.equal(await page.evaluate(() => {
+                const operators = OCA.Analytics.Visualization.thresholdOperators;
+                return operators.LT('0.00033', '0.01') && operators.LT(1e-10, '0.00033')
+                    && operators.EQ('12.50', '12.5000000000');
+            }), true, 'Thresholds compare fractional values before display rounding');
             const cases = await page.evaluate(locale => {
                 const results = [];
                 const visualization = OCA.Analytics.Visualization;
@@ -32,6 +37,8 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
                     {value: '1234.50', expected: german ? '1.234,5' : '1,234.5'},
                     {value: '-1234.50', expected: german ? '-1.234,5' : '-1,234.5', color: 'crimson'},
                     {value: '0.00', format: {format: 'number', decimals: '2'}, expected: german ? '0,00' : '0.00', color: 'crimson'},
+                    {value: '1234.5000000000', expected: german ? '1.234,5' : '1,234.5'},
+                    {value: '0.00033', format: {format: 'percent', decimals: '3'}, expected: german ? '0,033\u00a0%' : '0.033%', color: 'crimson'},
                     {value: '12.34', format: {format: 'number', decimals: '0'}, expected: '12', color: 'crimson'},
                     // Same rounded display, different sides of the strict threshold.
                     {value: '99.99', format: {format: 'number', decimals: '0'}, expected: '100', color: 'crimson'},

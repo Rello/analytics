@@ -14,6 +14,7 @@ use OCA\Analytics\Controller\DatasourceController;
 use OCA\Analytics\Notification\NotificationManager;
 use OCA\Analytics\Db\DataloadMapper;
 use OCA\Analytics\Exception\FlexibleStorageException;
+use OCA\Analytics\Storage\ClassicDecimal;
 use OCP\AppFramework\Http\NotFoundResponse;
 use OCP\Files\NotFoundException;
 use OCP\IL10N;
@@ -526,7 +527,7 @@ class DataloadService
         if ($datasetId != '') {
             $insert = $update = $errorMessage = 0;
             $action = array();
-            $value = $this->floatvalue($value);
+            $value = ClassicDecimal::normalize($value);
             if ($value === false) {
                 $errorMessage = $this->l10n->t('3rd field must be a valid number');
             } else {
@@ -539,7 +540,7 @@ class DataloadService
                 'insert' => $insert,
                 'update' => $update,
                 'error' => $errorMessage,
-                'validate' => $action['validate'],
+                'validate' => $action['validate'] ?? '',
             ];
 
 			// Update the Context Chat backend
@@ -659,8 +660,8 @@ class DataloadService
                 foreach ($rows as &$row) {
                     $row = str_getcsv($row, $delimiter);
                     $numberOfColumns = count($row);
-                    // last column needs to be a float
-                    $row[2] = $this->floatvalue($row[$numberOfColumns - 1]);
+                    // Validate the last column before counting the row as imported.
+                    $row[2] = ClassicDecimal::normalize($row[$numberOfColumns - 1]);
                     if ($row[2] === false) {
                         $errorCounter++;
                     } else {
@@ -820,24 +821,6 @@ class DataloadService
             }
         }
         return $delimiter;
-    }
-
-    private function floatvalue($val)
-    {
-        // if value is a 3 digit comma number with one leading zero like 0,111, it should not go through the 1000 separator removal
-        if (preg_match('/(?<=\b0)\,(?=\d{3}\b)/', $val) === 0 && preg_match('/(?<=\b0)\.(?=\d{3}\b)/', $val) === 0) {
-            // remove , as 1000 separator
-            $val = preg_replace('/(?<=\d)\,(?=\d{3}\b)/', '', $val);
-            // remove . as 1000 separator
-            $val = preg_replace('/(?<=\d)\.(?=\d{3}\b)/', '', $val);
-        }
-        // convert remaining comma to decimal point
-        $val = str_replace(",", ".", $val);
-        if (is_numeric($val)) {
-            return number_format(floatval($val), 2, '.', '');
-        } else {
-            return false;
-        }
     }
 
 }
