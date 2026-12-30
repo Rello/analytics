@@ -51,6 +51,7 @@ OC.L10N.register(
     "Announcements" : "Anuncios",
     "Link" : "Ligas",
     "Content" : "Contenido",
+    "Action" : "Acción",
     "The password is wrong. Try again." : "La contraseña está equivoada. Por favor vuelve a intentarlo. ",
     "Password" : "Contraseña",
     "Options" : "Opciones",

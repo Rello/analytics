@@ -32,6 +32,7 @@ OC.L10N.register(
     "Announcements" : "නිවේදන",
     "Link" : "සබැඳිය",
     "copy" : "පිටපත්",
+    "Owner" : "හිමිකරු",
     "Password" : "මුර පදය",
     "Translate" : "පරිවර්තනය",
     "Edit" : "සංස්කරණය",

@@ -57,6 +57,7 @@ OC.L10N.register(
     "Local" : "स्थानीय",
     "File" : "फ़ाइल",
     "Content" : "सामग्री",
+    "Owner" : "स्वामी",
     "Password" : "पासवर्ड",
     "Navigation" : "नेविगेशन",
     "Options" : "विकल्प",

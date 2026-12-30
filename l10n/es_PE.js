@@ -53,6 +53,7 @@ OC.L10N.register(
     "Link" : "Liga",
     "Content" : "Contenido",
     "copy" : "copiar",
+    "Action" : "Acción",
     "The password is wrong. Try again." : "La contraseña está equivoada. Por favor vuelve a intentarlo. ",
     "Password" : "Contraseña",
     "Options" : "Opciones",

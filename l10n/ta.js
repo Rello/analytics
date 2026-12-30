@@ -32,6 +32,7 @@ OC.L10N.register(
     "Type" : "வகை",
     "File" : "File",
     "Link" : "Link",
+    "Owner" : "Owner",
     "Password" : "கடவுச்சொல்",
     "Translate" : "Translate",
     "Edit" : "தொகுக்க",

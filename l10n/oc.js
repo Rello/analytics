@@ -63,6 +63,7 @@ OC.L10N.register(
     "Announcements" : "Anóncias",
     "Link" : "Ligam",
     "copy" : "copiar",
+    "Enable all" : "Activar tot",
     "The password is wrong. Try again." : "Lo senhal es incorrècte. Ensajatz tornamai.",
     "Password" : "Senhal",
     "Navigation" : "Navegacion",

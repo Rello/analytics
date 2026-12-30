@@ -49,6 +49,7 @@ OC.L10N.register(
     "Cancel" : "Ofbriechen",
     "Open documentation" : "Dokumentatioun opmaachen",
     "Search" : "Search",
+    "Default" : "Standard",
     "External" : "Extern",
     "Authentication" : "Authentifikatioun",
     "Timestamp of data load" : "Zäitstempel vum Luede vun den Donnéeën",
