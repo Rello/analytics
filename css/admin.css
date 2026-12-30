@@ -4,7 +4,7 @@
  */
 
 #content .analyticsAdminSection {
-    max-width: 800px;
+    max-width: 1040px;
     overflow-wrap: anywhere;
 }
 
@@ -49,10 +49,6 @@
 
 #analytics-admin-datasources .analyticsAdminIcon::before {
     mask-image: url('../img/dataset.svg');
-}
-
-#content #analytics-admin-usage {
-    max-width: 1040px;
 }
 
 #analytics-admin-usage .analyticsAdminIcon::before {

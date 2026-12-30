@@ -15,6 +15,7 @@
 - Update PhpSpreadsheet to 5.13.0 for spreadsheet import and formula fixes.
 
 ### Fixed
+- Align the widths of the Data sources and Usage sections in admin settings.
 - Preserve small percentages in spreadsheet imports. [#637](https://github.com/Rello/analytics/pull/637) by @monlex13
 - Prevent duplicate runs within each start-of-day or end-of-day window.
 - Preserve true values in flexible datasets so reports group and sort Boolean columns correctly. [#636](https://github.com/Rello/analytics/pull/636) by @and910805
