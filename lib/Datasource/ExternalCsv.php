@@ -43,7 +43,7 @@ class ExternalCsv implements IDatasource
      */
     public function getName(): string
     {
-        return $this->l10n->t('External') . ': csv';
+        return $this->l10n->t('External') . ': CSV';
     }
 
     /**

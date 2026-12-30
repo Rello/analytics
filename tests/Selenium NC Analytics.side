@@ -3984,7 +3984,7 @@
           "command": "select",
           "target": "id=datasourceSelect",
           "targets": [],
-          "value": "label=Local: csv"
+          "value": "label=Nextcloud Files: CSV"
         },
         {
           "id": "621bd20c-3366-4627-8ebb-ad723910cfa5",
@@ -7134,7 +7134,7 @@
           "command": "select",
           "target": "id=datasourceSelect",
           "targets": [],
-          "value": "label=External: csv"
+          "value": "label=External: CSV"
         },
         {
           "id": "aa5d07ec-a9a8-47c5-ac36-bddb68b47336",

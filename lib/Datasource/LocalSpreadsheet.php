@@ -39,7 +39,7 @@ class LocalSpreadsheet implements IDatasource {
          * @return string Display Name of the data source
 	 */
 	public function getName(): string {
-		return $this->l10n->t('Local') . ': Spreadsheet';
+		return $this->l10n->t('Nextcloud Files') . ': Spreadsheet';
 	}
 
 	/**

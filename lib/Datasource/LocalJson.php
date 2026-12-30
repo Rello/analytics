@@ -31,7 +31,7 @@ class LocalJson implements IDatasource {
          * @return string Display Name of the data source
 	 */
 	public function getName(): string {
-		return $this->l10n->t('Local') . ': JSON';
+		return $this->l10n->t('Nextcloud Files') . ': JSON';
 	}
 
 	/**

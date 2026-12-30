@@ -35,7 +35,7 @@ const config = buildScenarioConfig('39');
         await page.locator('#wizardNewTemplateOwnReport').click();
         await page.locator('#wizardNext').click();
         await page.locator('#wizardNewTypeRealtime').click();
-        await page.locator('#wizardNewDatasource').selectOption({label: 'Local: JSON'});
+        await page.locator('#wizardNewDatasource').selectOption({label: 'Nextcloud Files: JSON'});
         await page.locator('#dataSourceOptions #link').fill('/' + name);
         await capture('picker_icon');
         const open = async () => {

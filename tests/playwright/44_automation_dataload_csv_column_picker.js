@@ -61,7 +61,7 @@ const customColumnValues = ['Solar', 'Manual month'];
     steps.push('create local csv dataload');
     // The final list replaces the built-in options when registered providers arrive.
     await page.waitForFunction(() => OCA.Analytics.Datasource.registeredDatasourceLoading === false);
-    await selectDataloadSource(page, 'Local: csv');
+    await selectDataloadSource(page, 'Nextcloud Files: CSV');
     const dataloadId = String(await createDataloadEntry(page));
     await fillRequired(page, '#dataloadName', dataloadName, 'dataload name');
     await clickFirst(page, ['#link'], 'local file picker');

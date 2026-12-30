@@ -42,7 +42,7 @@ class LocalCsv implements IDatasource
      */
     public function getName(): string
     {
-        return $this->l10n->t('Local') . ': csv';
+        return $this->l10n->t('Nextcloud Files') . ': CSV';
     }
 
     /**

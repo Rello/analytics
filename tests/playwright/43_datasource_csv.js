@@ -39,7 +39,7 @@ const dataloadName = 'csv';
     await ensureAnalyticsLoaded(page, config);
 
     steps.push('create csv dataload on a new dataset');
-    const deleteCreatedDataload = await createExternalDataload(page, reportName, 'External: csv');
+    const deleteCreatedDataload = await createExternalDataload(page, reportName, 'External: CSV');
     await fillRequired(page, '#dataloadName', dataloadName, 'dataload name');
     await fillRequired(page, '#link, #url', 'https://raw.githubusercontent.com/Rello/analytics/7524e54cce8d64e60a609a86275a5af892269f32/sample_data/sample1.csv', 'csv link');
     await fillRequired(page, '#columns', '1,3', 'csv columns');

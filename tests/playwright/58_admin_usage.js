@@ -63,7 +63,7 @@ assert.equal(config.baseUrl, process.env.ANALYTICS_ISOLATED_URL, 'Use ./tests/ru
         assert.equal(data.storedReports, before.storedReports + 2);
         assert.equal(data.panoramas, before.panoramas + 1);
         assert.equal(data.datasets, before.datasets + 3);
-        assert.deepEqual(data.sources.find(s => s.id === 1), {id: 1, name: 'Local: csv', live: 1, imports: 2, scheduled: 1});
+        assert.deepEqual(data.sources.find(s => s.id === 1), {id: 1, name: 'Nextcloud Files: CSV', live: 1, imports: 2, scheduled: 1});
         assert.ok(!data.sources.some(s => s.id === 0 || s.id === 2));
         assert.ok(!JSON.stringify(data).includes('private-source'));
         const ui = admin.locator('#analytics-admin-usage');

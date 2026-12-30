@@ -21,7 +21,7 @@ const config = buildScenarioConfig('38');
         await page.locator('#wizardNewTemplateOwnReport').click();
         await page.locator('#wizardNext').click();
         await page.locator('#wizardNewTypeRealtime').click();
-        await page.locator('#wizardNewDatasource').selectOption({label: 'External: csv'});
+        await page.locator('#wizardNewDatasource').selectOption({label: 'External: CSV'});
         await page.locator('#dataSourceOptions #link').fill(source);
         const type = await page.locator('#wizardNewDatasource').inputValue();
         const invalidSelection = await page.evaluate(async type => {
