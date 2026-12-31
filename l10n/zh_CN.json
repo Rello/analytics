@@ -432,7 +432,6 @@
     "Missing or invalid GitHub access token" : "GitHub 访问令牌缺失或无效",
     "Rate limit exceeded" : "超出速率限制",
     "Report not available" : "无可用报告",
-    "Local" : "本地",
     "File" : "文件",
     "Current time" : "当前时间",
     "From filename" : "来自文件名",

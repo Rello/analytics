@@ -432,7 +432,6 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "GitHub kirish tokeni yo'q yoki yaroqsiz",
     "Rate limit exceeded" : "Rate limit exceeded",
     "Report not available" : "Hisobot mavjud emas",
-    "Local" : "Lokal",
     "File" : "Fayl",
     "Current time" : "Joriy vaqt",
     "From filename" : "Fayl nomidan",

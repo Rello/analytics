@@ -35,7 +35,6 @@ OC.L10N.register(
     "Search" : "Axtarış",
     "Authentication" : "Autentifikasiya",
     "Type" : "Type",
-    "Local" : "Yerli",
     "The password is wrong. Try again." : "Şifrə yalnışdır. Yenidən cəhd edin.",
     "Password" : "Şifrə",
     "Edit" : "Dəyişiklik et",

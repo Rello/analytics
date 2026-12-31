@@ -434,7 +434,6 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "Token-i i hyrjes në GitHub mungon ose është i pavlefshëm",
     "Rate limit exceeded" : "U tejkalua kufiri i kërkesave",
     "Report not available" : "Raporti nuk është i disponueshëm",
-    "Local" : "Lokale",
     "File" : "Skedar ",
     "Current time" : "Ora aktuale",
     "From filename" : "Nga emri i skedarit",

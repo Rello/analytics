@@ -436,7 +436,6 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "Manglende eller ugyldig tilgangstoken for GitHub",
     "Rate limit exceeded" : "Grensen for antall forespørsler er overskredet",
     "Report not available" : "Rapporten er ikke tilgjengelig",
-    "Local" : "Lokal",
     "File" : "Fil",
     "Current time" : "Gjeldende tidspunkt",
     "From filename" : "Fra filnavn",

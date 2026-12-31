@@ -74,7 +74,7 @@ OC.L10N.register(
     "Limit" : "Хязгаар",
     "Tag" : "Таг",
     "Type" : "Төрөл",
-    "Local" : "Локал",
+    "Nextcloud Files" : "Nextcloud Файлууд",
     "File" : "Файл",
     "Current time" : "Одоогийн цаг",
     "Announcements" : "Мэдээллүүд",

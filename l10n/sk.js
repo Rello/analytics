@@ -450,7 +450,7 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "Chýba prístupový token GitHub alebo je neplatný",
     "Rate limit exceeded" : "Prekročené obmedzenie počtu požiadaviek",
     "Report not available" : "Zostava nie je dostupná",
-    "Local" : "Lokálne",
+    "Nextcloud Files" : "Súbory Nextcloud",
     "File" : "Súbor",
     "Current time" : "Aktuálny čas",
     "From filename" : "Z názvu súboru",

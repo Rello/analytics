@@ -445,7 +445,7 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "Token de acces GitHub lipsă sau nevalid",
     "Rate limit exceeded" : "Limita de cereri a fost depășită",
     "Report not available" : "Raport indisponibil",
-    "Local" : "Local",
+    "Nextcloud Files" : "Nextcloud Files",
     "File" : "Fișier",
     "Current time" : "Timpul curent",
     "From filename" : "Din numele fișierului",

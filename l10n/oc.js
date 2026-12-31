@@ -57,7 +57,6 @@ OC.L10N.register(
     "Releases" : "Sortidas",
     "Issues" : "Avarias",
     "Type" : "Tipe",
-    "Local" : "Local",
     "File" : "Fichier",
     "Sheet" : "Fuèlh",
     "Announcements" : "Anóncias",

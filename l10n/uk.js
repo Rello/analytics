@@ -436,7 +436,7 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "Токен доступу GitHub відсутній або недійсний",
     "Rate limit exceeded" : "Перевищено ліміт запитів",
     "Report not available" : "Звіт недоступний",
-    "Local" : "Локально",
+    "Nextcloud Files" : "Файли Nextcloud",
     "File" : "Файл",
     "Current time" : "Поточний час",
     "From filename" : "З назви файлу",

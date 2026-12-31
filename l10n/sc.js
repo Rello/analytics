@@ -65,7 +65,6 @@ OC.L10N.register(
     "Issues" : "Problemas",
     "Personal access token" : "Token de intrada personale",
     "Type" : "Genia",
-    "Local" : "Locale",
     "File" : "Archìviu",
     "Announcements" : "Comunicatziones",
     "Link" : "Ligòngiu",

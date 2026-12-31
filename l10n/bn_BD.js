@@ -31,7 +31,6 @@ OC.L10N.register(
     "Cancel" : "বাতির",
     "Search" : "Search",
     "Type" : "ধরণ",
-    "Local" : "স্থানীয়",
     "The password is wrong. Try again." : "কুটশব্দটি ভুল। আবার চেষ্টা করুন।",
     "Password" : "কূটশব্দ",
     "Edit" : "সম্পাদনা",

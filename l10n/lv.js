@@ -433,7 +433,6 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "Iztrūkst GitHub piekļuves pilnvara vai tā ir nederīga",
     "Rate limit exceeded" : "Pārsniegts pieprasījumu ierobežojums",
     "Report not available" : "Atskaite nav pieejama",
-    "Local" : "Vietējs",
     "File" : "Datne",
     "Current time" : "Pašreizējais laiks",
     "From filename" : "No datnes nosaukuma",

@@ -41,7 +41,6 @@ OC.L10N.register(
     "Authentication" : "Authentication",
     "Timestamp of data load" : "Data e hora del cargamento del datos",
     "Type" : "Typo",
-    "Local" : "Local",
     "File" : "File",
     "Announcements" : "Annucios",
     "Link" : "Ligamine",

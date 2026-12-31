@@ -436,7 +436,7 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "GitHub приступни жетон недостаје или је неисправан",
     "Rate limit exceeded" : "Прекорачено је ограничење броја захтева",
     "Report not available" : "Извештај није доступан",
-    "Local" : "Локално",
+    "Nextcloud Files" : "Nextcloud Фајлови",
     "File" : "Фајл",
     "Current time" : "Текуће време",
     "From filename" : "Из имена фајла",

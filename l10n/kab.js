@@ -96,7 +96,6 @@ OC.L10N.register(
     "optional" : "afrayan",
     "Tag" : "Tabzimt",
     "Type" : "Anaw",
-    "Local" : "Adigan",
     "File" : "Afaylu",
     "Current time" : "Akud amiran",
     "Sheet" : "Afer",

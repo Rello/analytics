@@ -96,7 +96,6 @@ OC.L10N.register(
     "Releases" : "Các phiên bản",
     "Issues" : "Vấn đề",
     "Type" : "Loại",
-    "Local" : "Cục bộ",
     "File" : "Tệp",
     "Announcements" : "Các thông báo",
     "Link" : "Liên kết",

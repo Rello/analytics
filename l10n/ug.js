@@ -436,7 +436,7 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "GitHub زىيارەت بەلگىسى يوق ياكى ئىناۋەتسىز",
     "Rate limit exceeded" : "تەلەپ سۈرئىتى چېكىدىن ئېشىپ كەتتى",
     "Report not available" : "دوكلات يوق",
-    "Local" : "يەرلىك",
+    "Nextcloud Files" : "Nextcloud ھۆججەتلىرى",
     "File" : "ھۆججەت",
     "Current time" : "نۆۋەتتىكى ۋاقىت",
     "From filename" : "ھۆججەت ئىسمىدىن",

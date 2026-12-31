@@ -436,7 +436,6 @@ OC.L10N.register(
     "Missing or invalid GitHub access token" : "Недостасува или е невалиден GitHub токен за пристап",
     "Rate limit exceeded" : "Надминато е ограничувањето на барања",
     "Report not available" : "Извештајот не е достапен",
-    "Local" : "Локално",
     "File" : "Датотека",
     "Current time" : "Моментално време",
     "From filename" : "Од името на датотеката",

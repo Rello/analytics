@@ -71,7 +71,6 @@ OC.L10N.register(
     "Timestamp of data load" : "Cap masa pemuatan data",
     "Limit" : "Had",
     "Type" : "Jenis",
-    "Local" : "Tempatan",
     "File" : "Fail",
     "Content" : "Kandungan",
     "Owner" : "Pemilik",
