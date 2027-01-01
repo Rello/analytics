@@ -448,6 +448,7 @@
     "Missing or invalid GitHub access token" : "رمز وصول GitHub مفقود أو غير صالح",
     "Rate limit exceeded" : "تم تجاوز حد معدل الطلبات",
     "Report not available" : "التقرير غير متاح",
+    "Nextcloud Files" : "Nextcloud Files",
     "File" : "File",
     "Current time" : "الوقت الحالي",
     "From filename" : "من اسم الملف",
