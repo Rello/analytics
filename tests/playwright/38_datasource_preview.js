@@ -22,7 +22,12 @@ const config = buildScenarioConfig('38');
         await page.locator('#wizardNext').click();
         await page.locator('#wizardNewTypeRealtime').click();
         await page.locator('#wizardNewDatasource').selectOption({label: 'External: CSV'});
-        await page.locator('#dataSourceOptions #link').fill(source);
+        await page.getByRole('textbox', {name: 'External URL'}).fill(source);
+        const format = page.getByRole('combobox', {name: 'Input number format'});
+        await format.press('End');
+        assert.equal(await format.inputValue(), 'dot');
+        await format.press('Home');
+        assert.equal(await format.inputValue(), 'default');
         const type = await page.locator('#wizardNewDatasource').inputValue();
         const invalidSelection = await page.evaluate(async type => {
             const response = await fetch(OC.generateUrl('apps/analytics/data'), {
@@ -53,7 +58,8 @@ const config = buildScenarioConfig('38');
         await page.locator('#reportDatasourceSectionHeader').click();
         if (await page.locator('#optionSectionHeader').isVisible()) await page.locator('#optionSectionHeader').click();
         await page.locator('#dataSourceOptions #columns').fill('1,3');
-        await page.locator('#dataSourceOptions #offset').fill('59');
+        assert.equal(await format.inputValue(), 'default');
+        await page.getByRole('spinbutton', {name: 'Ignore leading rows'}).fill('59');
         await page.locator('#datasourcePreviewButton').click();
         await page.locator('.datasourcePreview tbody tr').first().waitFor();
         assert.equal(await page.locator('#simulationData').isVisible(), false);

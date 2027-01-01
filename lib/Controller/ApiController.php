@@ -109,7 +109,7 @@ class ApiController extends OCSController {
 			} catch (\InvalidArgumentException $e) {
 				return new DataResponse(['error' => $e->getMessage()], 400);
 			}
-			$url = '/apps/analytics/r/' . $reportId;
+			$url = $this->configuration->reportUrl($reportId);
 			return new DataResponse([
 				'version' => '0.1',
 				'root' => [

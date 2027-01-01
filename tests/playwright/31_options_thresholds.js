@@ -7,14 +7,13 @@
 
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./browser');
-const { closeScenario } = require('./fixtures/reports');
+const { closeScenario, createReportFixture, fixtureApi } = require('./fixtures/reports');
 const {
   buildScenarioConfig,
   buildUniqueName,
   ensureAnalyticsLoaded,
   attachPageIssueListeners,
   createCapture,
-  ensureStoredReportWithDefaultData,
   openOptionsMenuItem,
   saveAndReloadReport,
 } = require('./common');
@@ -125,8 +124,11 @@ async function assertSyntheticThresholdColoring(page) {
     await ensureAnalyticsLoaded(page, config);
 
     steps.push('open seeded report');
-    const seedState = await ensureStoredReportWithDefaultData(page, reportName, 'Threshold options regression');
-    steps.push(`report ${seedState}`);
+    const {datasetId} = await createReportFixture(page, reportName, {seed: true, subheader: 'Threshold options regression'});
+    const extra = await fixtureApi(page, 'data/' + datasetId, 'PUT', {
+      dimension1: 'Rounded', dimension2: 'Near two', value: '1.9999999999', isDataset: true,
+    });
+    assert.equal(extra.insert, 1);
 
     steps.push('verify new report has no thresholds');
     await openThresholdDialog(page, 'threshold options');
@@ -187,6 +189,7 @@ async function assertSyntheticThresholdColoring(page) {
     );
     assert.deepEqual(colors['Dimension 1'], ['moccasin', ''], 'Row threshold only');
     assert.deepEqual(colors['Dimension 11'], ['', 'green'], 'Value threshold only');
+    assert.deepEqual(colors['Rounded'], ['', ''], 'A value rounded to 2 for display must not match exactly 2');
     assert.deepEqual(colors['Top N'], ['', ''], 'Deleted threshold must no longer apply');
 
     await openThresholdDialog(page, 'threshold options validation');

@@ -4,6 +4,8 @@
  */
 
 const assert = require('node:assert/strict');
+const {randomUUID} = require('node:crypto');
+const {fixtureApi} = require('./reports');
 
 async function uploadFileFixture(page, name, contents, contentType) {
     assert.match(name, /^[\w-][\w.-]*$/, 'Expected a single fixture filename');
@@ -26,4 +28,14 @@ async function deleteFileFixture(page, file) {
     assert.equal(response.status(), 204, 'Could not remove fixture ' + file.url);
 }
 
-module.exports = {uploadFileFixture, deleteFileFixture};
+async function importCsvFixture(page, datasetId, contents) {
+    const name = 'analytics-' + randomUUID() + '.csv';
+    const file = await uploadFileFixture(page, name, contents, 'text/csv');
+    try {
+        return await fixtureApi(page, 'data/importFile', 'POST', {reportId: datasetId, isDataset: true, path: '/' + name});
+    } finally {
+        await deleteFileFixture(page, file);
+    }
+}
+
+module.exports = {uploadFileFixture, deleteFileFixture, importCsvFixture};

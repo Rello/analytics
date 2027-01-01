@@ -8,6 +8,7 @@
 
 namespace OCA\Analytics\Controller;
 
+use OCA\Analytics\Datasource\CsvNumberFormat;
 use OCA\Analytics\Datasource\DatasourceEvent;
 use OCA\Analytics\Datasource\ExternalCsv;
 use OCA\Analytics\Datasource\ExternalJson;
@@ -265,11 +266,11 @@ class DatasourceController extends Controller {
 	 *
 	 * @param int $datasourceId
 	 * @param $datasetMetadata
-	 * @param bool $allowCacheValidation
+	 * @param bool $forLiveReport Live reports can reuse cached data and expect numeric chart values.
 	 * @return array
 	 */
 	#[NoAdminRequired]
-	public function read(int $datasourceId, $datasetMetadata, bool $allowCacheValidation = true) {
+	public function read(int $datasourceId, $datasetMetadata, bool $forLiveReport = true) {
 		try {
 			$datasource = $this->resolve($datasourceId);
 		} catch (DatasourceBlockedException $e) {
@@ -294,7 +295,7 @@ class DatasourceController extends Controller {
 		], true)) {
 			$option['link'] = $this->VariableService->replaceDatasourceText((string)$option['link']);
 		}
-		if ($allowCacheValidation && isset($datasetMetadata['cacheKey']) && $datasetMetadata['cacheKey'] !== '') {
+		if ($forLiveReport && isset($datasetMetadata['cacheKey']) && $datasetMetadata['cacheKey'] !== '') {
 			$option['cacheKey'] = $datasetMetadata['cacheKey'];
 		}
 
@@ -362,7 +363,8 @@ class DatasourceController extends Controller {
 			$result = $this->filterData($result, $datasetMetadata['filteroptions']);
 			$preparedOptions = json_decode($datasetMetadata['filteroptions'], true);
 			if (!isset($preparedOptions['transformations'])) {
-				$result = $this->aggregateData($result, $datasetMetadata['filteroptions']);
+				$csvImport = !$forLiveReport && in_array($datasourceId, [self::DATASET_TYPE_LOCAL_CSV, self::DATASET_TYPE_EXTERNAL_CSV], true);
+				$result = $this->aggregateData($result, $datasetMetadata['filteroptions'], $csvImport);
 			}
 
 		} catch (NotFoundException $e) {
@@ -642,7 +644,7 @@ class DatasourceController extends Controller {
 		return preg_match($pattern, $value) === 1;
 	}
 
-	private function aggregateData($data, $filter) {
+	private function aggregateData($data, $filter, bool $csvImport = false) {
 		$options = json_decode($filter, true);
 		if (!is_array($options)) {
 			$options = [];
@@ -659,7 +661,7 @@ class DatasourceController extends Controller {
 			return $data;
 		}
 
-		return $this->aggregateRows($data);
+		return $this->aggregateRows($data, $csvImport);
 	}
 
 	private function normalizeFilterOptionsForData($filterOptions, array $header): string {
@@ -751,7 +753,7 @@ class DatasourceController extends Controller {
 		return !($value === false || $value === 'false' || $value === 0 || $value === '0');
 	}
 
-	private function aggregateRows(array $data): array {
+	private function aggregateRows(array $data, bool $csvImport): array {
 		if (!isset($data['data']) || !is_array($data['data']) || empty($data['data'])) {
 			return $data;
 		}
@@ -776,7 +778,9 @@ class DatasourceController extends Controller {
 			}
 
 			if (is_numeric($value)) {
-				$aggregatedData[$key] += $value;
+				$aggregatedData[$key] = $csvImport && is_numeric($aggregatedData[$key])
+					? CsvNumberFormat::add($aggregatedData[$key], $value)
+					: $aggregatedData[$key] + $value;
 			} elseif ($value !== null && $value !== '') {
 				$aggregatedData[$key] = $value;
 			}

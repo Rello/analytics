@@ -276,6 +276,10 @@ class FakeUrlGenerator implements IURLGenerator {
 		return '/apps/' . $appName . '/img/' . $file;
 	}
 
+	public function linkToRoute(string $routeName, array $arguments = []): string {
+		return '/index.php/apps/analytics/';
+	}
+
 	public function linkToRouteAbsolute($routeName, $arguments = []) {
 		return 'https://cloud.example/index.php/apps/analytics/';
 	}

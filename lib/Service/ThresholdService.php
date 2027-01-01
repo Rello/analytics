@@ -13,7 +13,9 @@ use OCA\Analytics\Db\ThresholdMapper;
 use OCA\Analytics\Db\FlexibleStorageMapper;
 use OCA\Analytics\Exception\FlexibleStorageException;
 use OCA\Analytics\Notification\NotificationManager;
+use OCA\Analytics\Storage\ClassicDecimal;
 use OCA\Analytics\Storage\DatasetStorageResolver;
+use OCA\Analytics\Storage\DecimalMath;
 use OCA\Analytics\Storage\FlexibleColumnResolver;
 use OCP\DB\Exception;
 use Psr\Log\LoggerInterface;
@@ -119,17 +121,7 @@ class ThresholdService {
 			$left = trim((string)$a);
 			$right = trim((string)$b);
 			if (preg_match('/^[+-]?\d+(?:\.\d+)?$/D', $left) && preg_match('/^[+-]?\d+(?:\.\d+)?$/D', $right)) {
-				$leftNegative = str_starts_with($left, '-') && trim($left, '-0.') !== '';
-				$rightNegative = str_starts_with($right, '-') && trim($right, '-0.') !== '';
-				if ($leftNegative !== $rightNegative) {
-					return $leftNegative ? -1 : 1;
-				}
-				[$leftInteger, $leftFraction] = array_pad(explode('.', ltrim($left, '+-0')), 2, '');
-				[$rightInteger, $rightFraction] = array_pad(explode('.', ltrim($right, '+-0')), 2, '');
-				$order = (strlen($leftInteger) <=> strlen($rightInteger))
-					?: strcmp($leftInteger, $rightInteger)
-					?: strcmp(rtrim($leftFraction, '0'), rtrim($rightFraction, '0'));
-				return $leftNegative ? -$order : $order;
+				return DecimalMath::compare($left, $right);
 			}
 			return $a <=> $b;
 		}
@@ -230,64 +222,14 @@ class ThresholdService {
 					'value' => ''
 				], $threshold['user_id']);
 				$result = 'Threshold value met';
-			} else {
-				$option = strtoupper($threshold['option']);
-
-				// map legacy symbolic options to the new textual ones
-				$legacyMap = [
-					'=' => 'EQ',
-					'>' => 'GT',
-					'<' => 'LT',
-					'>=' => 'GE',
-					'<=' => 'LE',
-					'!=' => 'NE',
-				];
-				if (isset($legacyMap[$option])) {
-					$option = $legacyMap[$option];
-				}
-
-				switch ($option) {
-					case 'EQ':
-						$comparison = $this->compareValues($compare, $threshold['target']) === 0;
-						break;
-					case 'NE':
-						$comparison = $this->compareValues($compare, $threshold['target']) !== 0;
-						break;
-					case 'GT':
-						$comparison = $this->compareValues($compare, $threshold['target']) > 0;
-						break;
-					case 'GE':
-						$comparison = $this->compareValues($compare, $threshold['target']) >= 0;
-						break;
-					case 'LT':
-						$comparison = $this->compareValues($compare, $threshold['target']) < 0;
-						break;
-					case 'LE':
-						$comparison = $this->compareValues($compare, $threshold['target']) <= 0;
-						break;
-					case 'LIKE':
-						$comparison = (strpos((string)$compare, (string)$threshold['target']) !== false);
-						break;
-					case 'IN':
-						preg_match_all("/'(?:[^'\\\\]|\\\\.)*'|[^,;]+/", $threshold['target'], $matches);
-						$valuesArray = array_map(function ($v) {
-							return trim($v, " '");
-						}, $matches[0]);
-						$comparison = in_array((string)$compare, $valuesArray, true);
-						break;
-					default:
-						$comparison = false;
-				}
-
-				if ($comparison) {
-					$this->NotificationManager->triggerNotification(NotificationManager::SUBJECT_THRESHOLD, $reportId, $threshold['id'], [
-						'report' => $datasetMetadata['name'],
-						'subject' => $subject,
-						'rule' => $threshold['option'],
-						'value' => $threshold['target']
-					], $threshold['user_id']);
-					$result = 'Threshold value met';
-				}
+			} elseif ($this->matchesThreshold($compare, $threshold['target'], $threshold['option'], $dimIndex >= 2)) {
+				$this->NotificationManager->triggerNotification(NotificationManager::SUBJECT_THRESHOLD, $reportId, $threshold['id'], [
+					'report' => $datasetMetadata['name'],
+					'subject' => $subject,
+					'rule' => $threshold['option'],
+					'value' => $threshold['target']
+				], $threshold['user_id']);
+				$result = 'Threshold value met';
 			}
 		}
 		return $result;
@@ -320,7 +262,9 @@ class ThresholdService {
 					$compare = $record['values'][$reference];
 					$matched = $threshold['option'] === 'new' && $record['insert'];
 					if (!$matched && $threshold['option'] !== 'new') {
-						$matched = $this->matchesThreshold($compare, $threshold['target'], (string)$threshold['option']);
+						$matched = $this->matchesThreshold(
+							$compare, $threshold['target'], $threshold['option'], ($columns[$reference]['type'] ?? null) === 'decimal'
+						);
 					}
 					if (!$matched) {
 						continue;
@@ -337,18 +281,25 @@ class ThresholdService {
 		}
 	}
 
-	private function matchesThreshold(mixed $value, mixed $target, string $option): bool {
+	private function matchesThreshold(mixed $value, mixed $target, string $option, bool $numeric): bool {
 		$option = strtoupper($option);
-		$option = ['=' => 'EQ', '>' => 'GT', '<' => 'LT', '>=' => 'GE', '<=' => 'LE', '!=' => 'NE'][$option] ?? $option;
+		if ($option === 'IN') {
+			return $this->matchesInThreshold($value, (string)$target);
+		}
+		if ($option === 'LIKE') {
+			return str_contains((string)$value, (string)$target);
+		}
+		if ($numeric) {
+			$target = ClassicDecimal::normalize($target, false) ?: $target;
+		}
+		$order = $this->compareValues($value, $target);
 		return match ($option) {
-			'EQ' => $this->compareValues($value, $target) === 0,
-			'NE' => $this->compareValues($value, $target) !== 0,
-			'GT' => $this->compareValues($value, $target) > 0,
-			'GE' => $this->compareValues($value, $target) >= 0,
-			'LT' => $this->compareValues($value, $target) < 0,
-			'LE' => $this->compareValues($value, $target) <= 0,
-			'LIKE' => strpos((string)$value, (string)$target) !== false,
-			'IN' => $this->matchesInThreshold($value, (string)$target),
+			'EQ', '=' => $order === 0,
+			'NE', '!=' => $order !== 0,
+			'GT', '>' => $order > 0,
+			'GE', '>=' => $order >= 0,
+			'LT', '<' => $order < 0,
+			'LE', '<=' => $order <= 0,
 			default => false,
 		};
 	}

@@ -3248,7 +3248,7 @@
           },
           "name": {
             "type": "string",
-            "maxLength": 64
+            "maxLength": 255
           },
           "type": {
             "type": "string",
@@ -3276,7 +3276,9 @@
           },
           "defaultAggregation": {
             "type": "string",
+            "nullable": true,
             "enum": [
+              null,
               "sum",
               "avg",
               "min",
@@ -3423,6 +3425,7 @@
           "schedule": {
             "type": "string",
             "nullable": true,
+            "enum": ["", "h", "d", "e", "b", null],
             "description": "Native schedule code: empty string, h, d, e, or b. null or empty string disables scheduling."
           },
           "storageMapping": {
@@ -3649,7 +3652,7 @@
             "items": {
               "$ref": "#/components/schemas/PanoramaPage"
             },
-            "description": "Complete ordered page configuration. Supplied arrays replace all pages; [] clears pages and null is invalid. Preserve unrelated pages/tiles when updating."
+            "description": "Complete ordered page configuration. Supplied arrays replace all pages. Use [] to clear pages. A null value is invalid. Preserve unrelated pages and tiles. When removing the last tile for a mapped report, update or clear filters in the same request to avoid HTTP 400."
           },
           "filters": {
             "type": "array",

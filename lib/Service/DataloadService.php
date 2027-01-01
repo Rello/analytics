@@ -345,7 +345,8 @@ class DataloadService
                 $this->StorageService->delete($datasetId, '*', '*', $userId);
             }
             foreach ($result['data'] as $row) {
-                if (!is_array($row) || count($row) < 2) {
+                $fields = $this->classicRow($row);
+                if ($fields === null) {
                     $error++;
                     $errorMessages[] = 'Data rows with only one column cannot be loaded';
                     if ($replace) {
@@ -354,9 +355,9 @@ class DataloadService
                     continue;
                 }
 
-                // Keep the first two dimensions and the last value. Two-column rows have no second dimension.
+                [$first, $second, $value] = $fields;
                 $action = $this->StorageService->update(
-                    $datasetId, $row[0], count($row) > 2 ? $row[1] : null, $row[count($row) - 1],
+                    $datasetId, $first, $second, $value,
                     $userId, $bulkInsert, $aggregation, false, $deferredThresholds
                 );
                 $insert += $action['insert'];
@@ -717,61 +718,75 @@ class DataloadService
      * @return array|false
      * @throws \OCP\DB\Exception
      */
-	    public function importFile(int $objectId, $path, bool $isDataset, $storageMapping = null)
+    public function importFile(int $objectId, $path, bool $isDataset, $storageMapping = null)
     {
         $datasetId = $this->getDatasetId($objectId, $isDataset);
-        if ($datasetId != '') {
-            $insert = $update = 0;
-            $reportMetadata = array();
-            $reportMetadata['link'] = $path;
-            $reportMetadata['user_id'] = $this->userId;
-	            $result = $this->DatasourceController->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $reportMetadata, false);
-	            if ($result['error'] !== 0) {
-	                return ['insert' => 0, 'update' => 0, 'error' => $result['error']];
-	            }
-	            $dataset = $this->DatasetService->read((int)$datasetId);
-	            if (is_array($dataset) && ($dataset['storageMode'] ?? 'legacy') === 'flexible_shared') {
-	                try {
-	                    $header = is_array($result['header'] ?? null) ? $result['header'] : [];
-	                    $rows = is_array($result['data'] ?? null) ? $result['data'] : [];
-	                    if ($storageMapping === null) {
-	                        $columns = $this->FlexibleStorageService->getDescriptor((int)$datasetId)['columns'];
-	                        $storageMapping = $this->positionalImportMapping($columns, $header, $rows);
-	                    }
-	                    $flexibleResult = $this->FlexibleStorageService->executeMappedLoad(
-	                        (int)$datasetId,
-	                        $storageMapping,
-	                        $header,
-	                        $rows,
-	                        false
-	                    );
-	                    $this->DatasetService->provider((int)$datasetId);
-	                    return $flexibleResult;
-	                } catch (FlexibleStorageException $e) {
-	                    return ['insert' => 0, 'update' => 0, 'delete' => 0, 'error' => 1, 'validationErrors' => [$e->toResponse()['error']]];
-	                }
-	            }
-
-            foreach ($result['data'] as &$row) {
-                $action = $this->StorageService->update($datasetId, $row[0], $row[1], $row[2]);
-                $insert = $insert + $action['insert'];
-                $update = $update + $action['update'];
-            }
-
-            $result = [
-                'insert' => $insert,
-                'update' => $update,
-                'error' => $result['error'],
-            ];
-
-			// Update the Context Chat backend
-			$this->DatasetService->provider($datasetId);
-
-			//if ($result['error'] === 0) $this->ActivityManager->triggerEvent($dataset, ActivityManager::OBJECT_DATA, ActivityManager::SUBJECT_DATA_ADD_IMPORT);
-            return $result;
-        } else {
+        if ($datasetId === '') {
             return false;
         }
+        $result = $this->DatasourceController->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, [
+            'link' => $path,
+            'user_id' => $this->userId,
+        ], false);
+        if ($result['error'] !== 0) {
+            return ['insert' => 0, 'update' => 0, 'error' => $result['error']];
+        }
+
+        $dataset = $this->DatasetService->read($datasetId);
+        $rows = is_array($result['data'] ?? null) ? $result['data'] : [];
+        if (($dataset['storageMode'] ?? 'legacy') !== 'flexible_shared') {
+            return $this->importClassicRows($datasetId, $rows);
+        }
+
+        try {
+            $header = is_array($result['header'] ?? null) ? $result['header'] : [];
+            if ($storageMapping === null) {
+                $columns = $this->FlexibleStorageService->getDescriptor($datasetId)['columns'];
+                $storageMapping = $this->positionalImportMapping($columns, $header, $rows);
+            }
+            $loaded = $this->FlexibleStorageService->executeMappedLoad($datasetId, $storageMapping, $header, $rows, false);
+            $this->DatasetService->provider($datasetId);
+            return $loaded;
+        } catch (FlexibleStorageException $e) {
+            return ['insert' => 0, 'update' => 0, 'delete' => 0, 'error' => 1, 'validationErrors' => [$e->toResponse()['error']]];
+        }
+    }
+
+    private function importClassicRows(int $datasetId, array $rows): array
+    {
+        $counts = ['insert' => 0, 'update' => 0, 'error' => 0];
+        foreach ($rows as $row) {
+            $fields = $this->classicRow($row);
+            if ($fields === null) {
+                $counts['error']++;
+                $counts['message'] ??= $this->l10n->t('Data rows with only one column cannot be loaded');
+                continue;
+            }
+
+            $action = $this->StorageService->update($datasetId, ...$fields);
+            $counts['insert'] += $action['insert'];
+            $counts['update'] += $action['update'];
+            $counts['error'] += $action['error'];
+            if ($action['error']) {
+                $counts['message'] ??= !empty($action['invalidNumber'])
+                    ? $this->l10n->t('Last field must be a valid number')
+                    : ($action['message'] ?? $this->l10n->t('Failed to import data'));
+            }
+        }
+
+        if ($counts['insert'] || $counts['update']) {
+            $this->DatasetService->provider($datasetId);
+        }
+        return $counts;
+    }
+
+    /** Classic datasets use the first two dimensions and the last value. */
+    private function classicRow(mixed $row): ?array
+    {
+        if (!is_array($row) || count($row) < 2) {
+            return null;
+        }
+        return [$row[0], count($row) > 2 ? $row[1] : null, $row[count($row) - 1]];
     }
 
     private function getDatasetId($objectId, bool $isDataset)

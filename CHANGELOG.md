@@ -16,6 +16,17 @@
 - Update PhpSpreadsheet to 5.13.0 for spreadsheet import and formula fixes.
 
 ### Fixed
+- Keep each data load’s “Delete data before load” setting separate when switching loads or editing a schedule.
+- Run the originally selected data load after saving its column mapping and stop if the save fails.
+- Reject Panorama page updates through the OCS API that would leave filters pointing to removed reports.
+- Preserve decimal precision when loading CSV values and summing rows with the same dimensions.
+- Use the last column as the value when importing files into classic datasets and report any rows that failed to import.
+- Show the data source error or an empty state on the dashboard instead of a misleading zero.
+- Include the Nextcloud installation path in report and Panorama links returned by the OCS API.
+- Correct the OpenAPI definition for flexible column names and dimensions without a default aggregation.
+- Reject unsupported schedules in the OCS API before changing a data load.
+- Associate data source fields with their labels so screen readers announce the field names.
+- Compare thresholds against unrounded values in tables and KPIs and recognize decimal commas in notifications and chart lines.
 - Align the widths of the Data sources and Usage sections in admin settings.
 - Preserve small percentages in spreadsheet imports. [#637](https://github.com/Rello/analytics/pull/637) by @monlex13
 - Prevent duplicate runs within each start-of-day or end-of-day window.

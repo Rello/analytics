@@ -84,6 +84,35 @@ class ThresholdServiceTest extends TestCase {
 		];
 	}
 
+	/** @dataProvider measureComparisons */
+	public function testMeasureThresholdsUseExactDecimalTargets(string $value, string $target, bool $matches): void {
+		$thresholds = $this->createMock(ThresholdMapper::class);
+		$thresholds->method('getSevOneThresholdsByReport')->willReturn([
+			['id' => 17, 'dimension' => 2, 'option' => 'GT', 'target' => $target, 'user_id' => 'u1', 'source_column_ref' => 'c_5'],
+		]);
+		$reports = $this->createMock(ReportMapper::class);
+		$report = ['id' => 42, 'name' => 'Sales', 'user_id' => 'u1', 'value' => 'Revenue'];
+		$reports->method('read')->willReturn($report);
+		$reports->method('reportsForDataset')->willReturn([$report]);
+		$storage = $this->createMock(FlexibleStorageMapper::class);
+		$storage->method('getColumns')->willReturn([['ref' => 'c_5', 'name' => 'Revenue', 'type' => 'decimal']]);
+		$notifications = $this->createMock(NotificationManager::class);
+		$notifications->expects($this->exactly($matches ? 2 : 0))->method('triggerNotification');
+		$service = $this->createService($thresholds, $reports, $notifications, $storage);
+		$service->validate(42, 'A', 'West', $value);
+		$service->validateFlexible(7, ['c_5' => $value], true);
+	}
+
+	public static function measureComparisons(): array {
+		return [
+			['9.00', '10,5', false],
+			['10.5000000001', '10,5', true],
+			['99999999999999999999.1000000001', '99999999999999999999.1', true],
+			['-99999999999999999999.1000000001', '-99999999999999999999,1', false],
+			['0.00', '-0,0', false],
+		];
+	}
+
 	public function testFlexibleDateThresholdMatchesOnlyTodayForTheReportOwner(): void {
 		$reports = $this->createMock(ReportMapper::class);
 		$reports->method('reportsForDataset')->with(7)->willReturn([['id' => 42, 'name' => 'Report A', 'user_id' => 'u1']]);

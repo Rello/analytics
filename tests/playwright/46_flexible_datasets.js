@@ -8,6 +8,7 @@
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./browser');
 const {closeScenario, fixtureApi, trackFixture} = require('./fixtures/reports');
+const {importCsvFixture} = require('./fixtures/files');
 const {
   attachPageIssueListeners,
   buildScenarioConfig,
@@ -117,6 +118,15 @@ async function assertStoredSales(page, datasetId, columns, expected) {
       ['2026-09-01', 'France', 'Cloud', 50, 30],
       ['2026-09-01', 'Germany', 'Cloud', 100, 60],
     ]);
+
+    steps.push('update one flexible record by file and preserve both record IDs');
+    const fileImport = await importCsvFixture(page, datasetId,
+      'Date,Region,Product,Revenue,Cost\n2026-09-01,Germany,Cloud,123.45,60.1234567891');
+    assert.deepEqual([fileImport.insert, fileImport.update, fileImport.error], [0, 1, 0]);
+    assert.deepEqual(await assertStoredSales(page, datasetId, projection, [
+      ['2026-09-01', 'France', 'Cloud', 50, 30],
+      ['2026-09-01', 'Germany', 'Cloud', 123.45, 60.1234567891],
+    ]), originalIds);
 
     const secondImport = [
       '2026-09-01,Germany,Cloud,120.00,70.00',

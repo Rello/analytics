@@ -95,6 +95,7 @@ async function save(ui) {
             name: 'Live', subheader: '', parent: 0, type: 1, dataset: 0, link, visualization: 'table',
             chart: 'column', dimension1: '', dimension2: '', value: '',
         }));
+        await fixtureApi(user, 'favorite/' + live, 'POST', {favorite: 'true'});
         const definition = await fixtureApi(user, 'report/' + live);
         const liveUrl = config.baseUrl + 'data/' + live;
         const original = await user.request.get(liveUrl, {headers});
@@ -149,6 +150,9 @@ async function save(ui) {
         await visitor.reload();
         await visitor.locator('#noDataContainer').getByText(restriction).waitFor();
         await ensureAnalyticsLoaded(user, {...config, user: 'policyuser'});
+        const widget = user.locator('#analyticsWidgetItem-report-' + live);
+        await widget.getByText(restriction).waitFor();
+        assert.equal(await widget.locator('.analyticsWidgetValue, canvas').count(), 0);
         assert.equal(await (await openPicker(user)).count(), 0);
         await user.keyboard.press('Escape');
         await openReportBasicSettings(user, 'Live');

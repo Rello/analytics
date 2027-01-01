@@ -18,13 +18,32 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
                 window.OCA = {Analytics: {}};
                 window.OC = {generateUrl: value => '/' + value};
                 window.moment = {};
+                window.t = (_app, message) => message;
             });
-            for (const asset of ['visualization.js', 'dashboard.js']) {
+            for (const asset of ['chartOptions.js', 'flexible.js', 'visualization.js', 'dashboard.js']) {
                 await page.addScriptTag({path: path.resolve(__dirname, '../../js', asset)});
             }
+            for (const [error, message] of [['Your administrator has disabled this data source.', 'Your administrator has disabled this data source.'], [0, 'No data found']]) {
+                await page.evaluate(error => {
+                    const dashboard = OCA.Analytics.Dashboard;
+                    const result = {error, data: [], thresholds: [], options: {id: 1, name: 'Report', visualization: 'chart'}};
+                    dashboard.createWidgetContent(dashboard.processReceivedData(result), 0);
+                }, error);
+                assert.equal(await page.locator('.analyticsWidgetSmall').innerText(), message);
+                assert.equal(await page.locator('.analyticsWidgetValue, canvas').count(), 0);
+                assert.equal(await page.locator('a').getAttribute('href'), '/apps/analytics/r/1');
+            }
             assert.equal(await page.evaluate(() => {
+                const {annotations} = OCA.Analytics.Visualization.buildThresholdAnnotations([{value: '10,5'}], 'line');
                 const operators = OCA.Analytics.Visualization.thresholdOperators;
-                return operators.LT('0.00033', '0.01') && operators.LT(1e-10, '0.00033')
+                return annotations.threshold_0.value === 10.5 && operators.LT('0.00033', '0.01') && operators.LT(1e-10, '0.00033')
+                    && operators.GT('99999999999999999999.1000000001', '99999999999999999999.1')
+                    && operators.LT('-99999999999999999999.1000000001', '-99999999999999999999,1')
+                    && operators.LT('9.00', '10,5') && operators.EQ('0.00', '-0,0') && operators.EQ('-0.5', '-,5')
+                    && OCA.Analytics.Visualization.validateThreshold(1, '1.00', [
+                        {dimension: '1', option: 'new', severity: 1},
+                        {dimension: '1', option: '>=', value: '1,0', severity: 2},
+                    ]) === 'color: Crimson'
                     && operators.EQ('12.50', '12.5000000000');
             }), true, 'Thresholds compare fractional values before display rounding');
             const cases = await page.evaluate(locale => {
@@ -44,6 +63,7 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
                     {value: '99.99', format: {format: 'number', decimals: '0'}, expected: '100', color: 'crimson'},
                     {value: 100, format: {format: 'number', decimals: '0'}, expected: '100'},
                     {value: '100.01', format: {format: 'number', decimals: '0'}, expected: '100'},
+                    {value: '999999999.9999999999', target: '1000000000', expected: german ? '1.000.000.000' : '1,000,000,000', color: 'crimson'},
                     {value: '1234.50', format: {format: 'currency', currency: 'EUR', decimals: '2'}, stable: true,
                         expected: german ? '1.234,50\u00a0€' : '€1,234.50'},
                     {value: '0.25', format: {format: 'percent', decimals: '1'}, expected: german ? '25,0\u00a0%' : '25.0%', color: 'crimson'},
@@ -56,7 +76,7 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
                         columnRefs: entry.stable ? ['dimension1', 'value'] : [],
                         data: [['Earlier', 42], ['Last', entry.value]],
                         options: {id: 1, name: 'Report', visualization: 'table', tableoptions: {}},
-                        thresholds: entry.value === null ? [] : [{dimension: 1, option: 'LT', value: 100, severity: 2}],
+                        thresholds: entry.value === null ? [] : [{dimension: 1, option: 'LT', value: entry.target ?? 100, severity: 2}],
                     };
                     if (entry.format) {
                         report.options.tableoptions.columnFormats = [{

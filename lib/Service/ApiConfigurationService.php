@@ -9,6 +9,7 @@ namespace OCA\Analytics\Service;
 use OCA\Analytics\Controller\DatasourceController;
 use OCA\Analytics\Exception\FlexibleStorageException;
 use OCP\IDBConnection;
+use OCP\IURLGenerator;
 
 /** Native configuration boundary for authenticated OCS clients. */
 class ApiConfigurationService {
@@ -22,10 +23,15 @@ class ApiConfigurationService {
 		private PanoramaService $panoramas,
 		private DatasourceController $sources,
 		private IDBConnection $db,
+		private IURLGenerator $urls,
 	) {}
 
 	public function providers(): array {
 		return $this->sources->index();
+	}
+
+	public function reportUrl(int $id): string {
+		return $this->urls->linkToRoute('analytics.page.report', ['id' => $id]);
 	}
 
 	public function report(int $id): array {
@@ -33,7 +39,7 @@ class ApiConfigurationService {
 		$result = $this->only($r, ['id', 'name', 'subheader', 'parent', 'type', 'dataset', 'visualization', 'chart', 'refresh', 'dimension1', 'dimension2', 'value', 'version']);
 		foreach (self::OPTIONS as $field) $result[$field] = (is_string($r[$field] ?? null) ? json_decode($r[$field]) : ($r[$field] ?? null));
 		$result['link'] = (object)$this->sourceDecode($r['link'] ?? '{}');
-		$result['url'] = '/apps/analytics/r/' . $id;
+		$result['url'] = $this->reportUrl($id);
 		return $result;
 	}
 
@@ -141,7 +147,9 @@ class ApiConfigurationService {
 		$this->check($d['datasource'] !== DatasourceController::DATASET_TYPE_INTERNAL_DB, 'Expected a datasource');
 		if ($id === null) $this->dataset($d['dataset']);
 		$this->check($id === null || ((int)$old['dataset'] === $d['dataset'] && (int)$old['datasource'] === $d['datasource']), 'Dataload dataset and provider are immutable');
-		$this->check($d['schedule'] === null || is_string($d['schedule']), 'Invalid schedule');
+		if (array_key_exists('schedule', $input)) {
+			$this->check(in_array($input['schedule'], [null, '', 'h', 'd', 'e', 'b'], true), 'Invalid schedule. Use h, d, e, b, an empty string or null.');
+		}
 		$option = $this->sourceWrite($input, 'option', $old['option'] ?? '{}');
 		$mapping = array_key_exists('storageMapping', $input) ? $this->option($input['storageMapping'], 'storageMapping') : ($old['storage_mapping'] ?? null);
 		// The existing service uses null to preserve mappings; {} explicitly clears them.
@@ -164,7 +172,7 @@ class ApiConfigurationService {
 		$result['parent'] = (int)($result['parent'] ?? 0);
 		$result['pages'] = $this->decode($p['pages'] ?? '[]') ?? [];
 		$result['filters'] = $this->decode($p['filters'] ?? '[]') ?? [];
-		$result['url'] = '/apps/analytics/pa/' . $id;
+		$result['url'] = $this->urls->linkToRoute('analytics.page.panorama', ['id' => $id]);
 		return $result;
 	}
 
@@ -178,6 +186,10 @@ class ApiConfigurationService {
 		$this->integer($p['parent'], 'parent');
 		$this->check(is_array($p['pages']), 'pages must be an array');
 		$filters = array_key_exists('filters', $input) ? ($input['filters'] ?? []) : ($id === null ? [] : null);
+		if ($filters === null && isset($input['pages'])) {
+			// Validate preserved mappings against the new pages without rewriting the saved filters.
+			PanoramaFilterService::normalize($old['filters'], $p['pages']);
+		}
 		return $this->transaction(function () use ($id, $p, $filters) {
 			if ($id === null) $id = $this->panoramas->create(1, $p['parent']);
 			$this->check($id > 0 && $this->panoramas->update($id, $p['name'], 1, $p['parent'], $p['pages'], $filters), 'Panorama configuration rejected');

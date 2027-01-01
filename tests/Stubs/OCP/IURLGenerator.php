@@ -13,5 +13,7 @@ interface IURLGenerator {
 
 	public function imagePath($appName, $file);
 
+	public function linkToRoute(string $routeName, array $arguments = []): string;
+
 	public function linkToRouteAbsolute($routeName, $arguments = []);
 }

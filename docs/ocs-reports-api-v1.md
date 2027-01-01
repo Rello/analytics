@@ -139,7 +139,9 @@ Shared report access does not grant access to either configuration.
 
 Panorama `pages` and `filters` are complete replacement arrays; `[]` clears them.
 `filters:null` also clears filters; `pages:null` is invalid. Omitted filters are
-passed as null to the existing service so it preserves them. Supplied filters use
+preserved. When removing the last tile for a mapped report, update or clear
+`filters` in the same request. Otherwise the API returns HTTP 400 and leaves
+the Panorama unchanged. Supplied filters use
 `PanoramaService`'s existing normalization and mapping validation. A dataload's `storageMapping` replaces its complete mapping;
 `null` or `{}` clears it. Its `dataset` and `datasource` are immutable; configuration
 updates do not move a load between providers/datasets. Report `type` and `dataset`
@@ -197,7 +199,8 @@ accept flexible datasets. AI-index settings are preserved, not exposed as writes
 Dataload creation requires owned `dataset` and enabled `datasource`; optional fields
 are `name`, `option`, `schedule` and `storageMapping`. Existing schedules are `""`
 (disabled), `h` (hourly), `d` (daily), `e` (end of day), `b` (start of day); null
-also disables scheduling. Exposing these fields adds no execution/scheduler API.
+also disables scheduling. Unsupported schedule codes return HTTP 400 without
+changing the load. Exposing these fields adds no execution/scheduler API.
 Live source configuration belongs to reports; loading into stored datasets belongs
 to dataloads. Saving a load neither fetches nor populates data. Configuration writes do not
 probe a source or confirm its credentials/content; provider execution and external

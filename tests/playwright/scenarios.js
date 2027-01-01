@@ -28,6 +28,7 @@ const scenarios = [
   ['33_chart_export', 'connected', '33 chart-export chart_export'],
   ['34_chart_touch_tooltip', 'local', '34 chart-touch-tooltip chart_touch_tooltip'],
   ['35_dashboard_number_format', 'local', '35 dashboard-number-format dashboard_number_format'],
+  ['36_dataload_selection', 'local', '36 dataload-selection'],
   ['37_datasource_cache', 'connected', '37 datasource-cache datasource_cache'],
   ['38_datasource_preview', 'remote', '38 datasource-preview datasource_preview'],
   ['39_json_picker', 'connected', '39 json-picker json_picker'],

@@ -440,6 +440,8 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
         OCA.Analytics.Visualization.showElement('dataloadRun');
         document.getElementById('dataloadExecuteButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleExecuteButton);
         document.getElementById('dataloadDetailItems').innerHTML = '';
+        // This select survives a job change. Loads without a delete option must append.
+        document.getElementById('delete').value = 'false';
         if (unavailable) {
             OCA.Analytics.Visualization.hideElement('dataloadDetailDelete');
             return;
@@ -539,6 +541,8 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
 
     updateDataload: function (notify = true) {
         const dataloadId = parseInt(document.getElementById('dataloadDetail').dataset.dataloadId);
+        const job = OCA.Analytics.Dataset.Dataload.dataloadArray.find(item => item.id === dataloadId);
+        const row = document.querySelector('.dataloadItem a[data-dataload-id="' + dataloadId + '"]');
         let option = {};
 
         // loop all dynamic options of the selected data source
@@ -568,14 +572,16 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
             body: JSON.stringify(body)
         }, t('analytics', 'Failed to save data load'))
             .then(data => {
+                if (data?.update !== true) throw new Error(t('analytics', 'Failed to save data load'));
                 if (notify) OCA.Analytics.Notification.notification('success', t('analytics', 'Saved'));
-                OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => x.id === dataloadId)['schedule'] = document.getElementById('dataloadSchedule').value;
-                OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => x.id === dataloadId)['name'] = document.getElementById('dataloadName').value;
-                OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => x.id === dataloadId)['option'] = option;
+                // The editor may already be showing a different job.
+                job.schedule = body.schedule;
+                job.name = body.name;
+                job.option = body.option;
                 if (body.storageMapping) {
-                    OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => x.id === dataloadId)['storage_mapping'] = JSON.stringify(body.storageMapping);
+                    job.storage_mapping = JSON.stringify(body.storageMapping);
                 }
-                document.querySelector('[data-dataload-id="' + dataloadId + '"]').textContent = document.getElementById('dataloadName').value;
+                row.textContent = body.name;
                 return data;
             })
             .catch(error => {
@@ -635,34 +641,41 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
         OCA.Analytics.Dataset.Dataload.executeDataload();
     },
 
-    executeDataload: function () {
-        let mode;
-        if (document.getElementById('testrunCheckbox').checked) {
-            mode = 'simulate';
-            OCA.Analytics.Notification.htmlDialogInitiate(
+    executeDataload: async function () {
+        const dataloadId = document.getElementById('dataloadDetail').dataset.dataloadId;
+        const mode = document.getElementById('testrunCheckbox').checked ? 'simulate' : 'execute';
+        let dialog;
+        if (mode === 'simulate') {
+            dialog = OCA.Analytics.Notification.htmlDialogInitiate(
                 t('analytics', 'Data source simulation'), null, {closeOnly: true}
             );
-        } else {
-            mode = 'execute';
+        }
+
+        if (document.querySelector('#flexibleDataloadMapping [data-flexible-column-ref]')) {
+            const saved = await OCA.Analytics.Dataset.Dataload.updateDataload(false);
+            if (!saved) {
+                if (dialog?.isConnected) OCA.Analytics.Notification.dialogClose();
+                return;
+            }
+        }
+        if (mode === 'execute') {
             OCA.Analytics.Notification.notification('success', t('analytics', 'Load started'));
         }
 
-        let requestUrl = OC.generateUrl('apps/analytics/dataload/') + mode;
-        const run = () => OCA.Analytics.Dataset.Dataload.fetchJson(requestUrl, {
+        const requestUrl = OC.generateUrl('apps/analytics/dataload/') + mode;
+        return OCA.Analytics.Dataset.Dataload.fetchJson(requestUrl, {
             method: 'POST',
             headers: OCA.Analytics.headers(),
-            body: JSON.stringify({
-                dataloadId: document.getElementById('dataloadDetail').dataset.dataloadId,
-            })
+            body: JSON.stringify({dataloadId})
         }, t('analytics', 'Failed to run data load'))
             .then(data => {
                 if (mode === 'simulate') {
+                    if (!dialog.isConnected || document.getElementById('dataloadDetail')?.dataset.dataloadId !== dataloadId) return;
                     const isFlexibleDataset = OCA.Analytics.Flexible.isFlexible(OCA.Analytics.Dataset.Dataload.datasetDescriptor);
                     if (isFlexibleDataset && !data.blocked && document.getElementById('flexibleDataloadMapping')) {
                         const header = Array.isArray(data.header) ? data.header : [];
                         OCA.Analytics.Dataset.Dataload.sourceHeader = header;
-                        const currentDataload = OCA.Analytics.Dataset.Dataload.dataloadArray.find(x =>
-                            parseInt(x.id) === parseInt(document.getElementById('dataloadDetail').dataset.dataloadId));
+                        const currentDataload = OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => x.id === Number(dataloadId));
                         OCA.Analytics.Flexible.renderMappingEditor(
                             document.getElementById('flexibleDataloadMapping'),
                             OCA.Analytics.Dataset.Dataload.datasetDescriptor,
@@ -691,16 +704,8 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
                 }
             })
             .catch(error => {
-                OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to run data load'), mode === 'simulate');
+                OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to run data load'), dialog?.isConnected);
             });
-        const hasMappingEditor = document.querySelectorAll('#flexibleDataloadMapping [data-flexible-column-ref]').length > 0;
-        if (hasMappingEditor) {
-            OCA.Analytics.Dataset.Dataload.updateDataload(false).then(result => {
-                if (result !== false) run();
-            });
-        } else {
-            run();
-        }
     },
 
     handleFilepicker: function () {

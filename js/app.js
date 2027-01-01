@@ -584,7 +584,8 @@ Object.assign(OCA.Analytics.Datasource = {
             // create the label column
             let tableRow = document.createElement('div');
             tableRow.style.display = insideSection === false ? 'table-row' : 'none';
-            let label = document.createElement('div');
+            const label = document.createElement('label');
+            label.htmlFor = templateOption.id;
             label.style.display = 'table-cell';
             label.style.width = '100%';
             label.innerText = templateOption.name;

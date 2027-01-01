@@ -29,7 +29,12 @@ class ApiConfigurationServiceTest extends TestCase {
 		$this->sources = $this->createMock(DatasourceController::class);
 		$this->sources->expects($this->never())->method('index');
 		$this->db = $this->getMockBuilder(IDBConnection::class)->addMethods(['beginTransaction', 'commit', 'rollBack'])->getMock();
-		$this->api = new ApiConfigurationService($this->reports, $this->datasets, $this->loads, $this->panoramas, $this->sources, $this->db);
+		$urls = $this->createMock(\OCP\IURLGenerator::class);
+		$urls->method('linkToRoute')->willReturnMap([
+			['analytics.page.report', ['id' => 1], '/cloud/index.php/apps/analytics/r/1'],
+			['analytics.page.panorama', ['id' => 4], '/cloud/index.php/apps/analytics/pa/4'],
+		]);
+		$this->api = new ApiConfigurationService($this->reports, $this->datasets, $this->loads, $this->panoramas, $this->sources, $this->db, $urls);
 		$this->report = ['id' => 1, 'name' => 'Native', 'type' => 6, 'dataset' => 0, 'parent' => 0, 'subheader' => '', 'visualization' => 'ct', 'chart' => 'column', 'refresh' => 0, 'dimension1' => '', 'dimension2' => '', 'value' => '',
 			'link' => '{"url":"https://example.test/?token=SECRET","auth":"SECRET","customHeaders":"SECRET","path":"sales","unknown":"PRIVATE"}',
 			'chartoptions' => '{"animation":{"duration":0}}', 'dataoptions' => '[{"borderWidth":7}]', 'filteroptions' => '{"aggregate":false}', 'tableoptions' => '{"order":[]}'];
@@ -38,6 +43,7 @@ class ApiConfigurationServiceTest extends TestCase {
 	public function testOwnerReadsCompleteNativeConfiguration(): void {
 		$this->reports->method('read')->with(1, false)->willReturn($this->report + ['user_id' => 'alice']);
 		$r = $this->api->report(1);
+		$this->assertSame('/cloud/index.php/apps/analytics/r/1', $r['url']);
 		$this->assertSame(0, $r['chartoptions']->animation->duration);
 		$this->assertSame(json_decode($this->report['link'], true), (array)$r['link']);
 		$this->assertArrayNotHasKey('user_id', $r);
@@ -132,6 +138,16 @@ class ApiConfigurationServiceTest extends TestCase {
 		$this->assertSame(['path' => 'sales', 'auth' => 'SECRET'], (array)$result['option']);
 	}
 
+	public function testInvalidScheduleCannotOverwriteAWorkingLoad(): void {
+		$this->datasets->method('readOwn')->willReturn(['id' => 7, 'type' => 2]);
+		$this->loads->method('readOwnConfiguration')->willReturn([
+			'id' => 8, 'dataset' => 7, 'datasource' => 1, 'name' => 'Load', 'schedule' => 'd', 'option' => '{}',
+		]);
+		$this->loads->expects($this->never())->method('update');
+		$this->expectException(\InvalidArgumentException::class);
+		$this->api->saveLoad(['schedule' => 'w'], 8);
+	}
+
 	public function testReportSourceReplacementNeverInheritsSavedSettings(): void {
 		$this->reports->method('read')->willReturn($this->report);
 		$new = ['url' => 'https://other.example/s/capability', 'path' => 'orders'];
@@ -219,7 +235,9 @@ class ApiConfigurationServiceTest extends TestCase {
 		$this->panoramas->method('create')->willReturn(4);
 		$this->panoramas->expects($this->once())->method('update')->with(4, 'Native', 1, 0, $pages, [])->willReturn(true);
 		$this->panoramas->method('read')->willReturn(['id' => 4, 'type' => 1, 'name' => 'Native', 'pages' => json_encode($pages)]);
-		$this->assertSame($pages, $this->api->savePanorama(['name' => 'Native', 'pages' => $pages])['pages']);
+		$result = $this->api->savePanorama(['name' => 'Native', 'pages' => $pages]);
+		$this->assertSame($pages, $result['pages']);
+		$this->assertSame('/cloud/index.php/apps/analytics/pa/4', $result['url']);
 	}
 
 	public function testReadOnlyPanoramaCannotBeUpdated(): void {
@@ -233,5 +251,52 @@ class ApiConfigurationServiceTest extends TestCase {
 		$this->panoramas->method('read')->willReturn(['id' => 4, 'type' => 1, 'name' => 'Before', 'permissions' => \OCP\Constants::PERMISSION_UPDATE, 'parent' => '0', 'pages' => '[{"name":"Page","page":0,"layoutId":6,"reports":[{"type":1,"value":"Hello"}]}]', 'filters' => '[]']);
 		$this->panoramas->expects($this->once())->method('update')->with(4, 'After', 1, 0, [['name' => 'Page', 'page' => 0, 'layoutId' => 6, 'reports' => [['type' => 1, 'value' => 'Hello']]]], null)->willReturn(true);
 		$this->api->savePanorama(['name' => 'After'], 4);
+	}
+
+	private function filteredPanorama(): array {
+		return [
+			'id' => 4, 'type' => 1, 'name' => 'Sales', 'permissions' => \OCP\Constants::PERMISSION_UPDATE,
+			'pages' => [
+				['layoutId' => 6, 'reports' => [['type' => 0, 'value' => 42]]],
+				['layoutId' => 6, 'reports' => [['type' => 0, 'value' => 43]]],
+			],
+			'filters' => [[
+				'id' => 'region', 'label' => 'Region', 'enabled' => true, 'operator' => 'EQ',
+				'mappings' => [['reportId' => 42, 'dimension' => 'dimension1', 'dimensionLabel' => 'Region']],
+			]],
+		];
+	}
+
+	public function testPanoramaRejectsRemovingMappedReportBeforeWriting(): void {
+		$saved = $this->filteredPanorama();
+		$this->panoramas->method('read')->with(4)->willReturn($saved);
+		$this->db->expects($this->never())->method('beginTransaction');
+		$this->panoramas->expects($this->never())->method('update');
+		$this->expectException(\InvalidArgumentException::class);
+		$this->expectExceptionMessage('Invalid panorama dimension mapping');
+		$this->api->savePanorama(['pages' => [$saved['pages'][1]]], 4);
+	}
+
+	public function testPanoramaReorderingKeepsSavedFilterMappings(): void {
+		$saved = $this->filteredPanorama();
+		$pages = array_reverse($saved['pages']);
+		$this->panoramas->method('read')->with(4)->willReturn($saved);
+		$this->panoramas->expects($this->once())->method('update')
+			->with(4, 'Sales', 1, 0, $pages, $this->isNull())->willReturn(true);
+		$this->api->savePanorama(['pages' => $pages], 4);
+	}
+
+	/** @dataProvider clearedPanoramaFilters */
+	public function testPanoramaAllowsRemovingMappedReportWhenClearingFilters(?array $filters): void {
+		$saved = $this->filteredPanorama();
+		$pages = [$saved['pages'][1]];
+		$this->panoramas->method('read')->with(4)->willReturn($saved);
+		$this->panoramas->expects($this->once())->method('update')
+			->with(4, 'Sales', 1, 0, $pages, $this->identicalTo([]))->willReturn(true);
+		$this->api->savePanorama(['pages' => $pages, 'filters' => $filters], 4);
+	}
+
+	public static function clearedPanoramaFilters(): array {
+		return ['empty array' => [[]], 'explicit null' => [null]];
 	}
 }

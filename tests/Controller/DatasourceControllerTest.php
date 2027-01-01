@@ -2,11 +2,85 @@
 namespace OCA\Analytics\Tests\Controller;
 
 use OCA\Analytics\Controller\DatasourceController;
+use OCA\Analytics\Datasource\ExternalCsv;
+use OCA\Analytics\Datasource\LocalCsv;
+use OCA\Analytics\Security\ExternalHttpClient;
+use OCA\Analytics\Storage\ClassicDecimal;
 use OCA\Analytics\Tests\Stubs\FakeL10N;
 use OCA\Analytics\Service\DatasourcePolicy;
 use PHPUnit\Framework\TestCase;
 
 class DatasourceControllerTest extends TestCase {
+    public function testLocalCsvKeepsDecimalCommaPrecisionThroughDefaultAggregation(): void {
+        $folder = new class {
+            public function get(string $path): self { return $this; }
+            public function getMTime(): int { return 1; }
+            public function getContent(): string {
+                return "Region;Amount\nA;1000000000,0000000001\nB;999999999,9999999999\nB;0,0000000002\nC;20";
+            }
+        };
+        $root = $this->createMock(\OCP\Files\IRootFolder::class);
+        $root->expects($this->once())->method('getUserFolder')->with('u1')->willReturn($folder);
+        $csv = new LocalCsv('u1', new FakeL10N(), new \Psr\Log\NullLogger(), $root,
+            $this->createMock(\OCA\Analytics\Service\VariableService::class));
+        $result = $this->createController($csv)->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, [
+            'link' => '{"link":"/data.csv","numberFormat":"comma"}', 'user_id' => 'u1',
+        ], false);
+
+        $this->assertSame(0, $result['error']);
+        $this->assertSame([
+            ['A', '1000000000.0000000001'], ['B', '1000000000.0000000001'], ['C', 20],
+        ], $result['data']);
+    }
+
+    public function testExternalCsvSumsBeforeRoundingOrCheckingStorageLimits(): void {
+        $body = "Region;Amount\nA;1,000,000,000.0000000001\nA;-1000000000\nB;0.00000000004\nB;0.00000000004"
+            . "\nC;99999999999999999999.9999999999\nC;0.0000000001\nD;unavailable\nE;";
+        $http = $this->createMock(ExternalHttpClient::class);
+        $http->method('request')->willReturn(['status' => 200, 'error' => null, 'body' => $body]);
+        $csv = new ExternalCsv('u1', new FakeL10N(), new \Psr\Log\NullLogger(),
+            $this->createMock(\OCA\Analytics\Service\VariableService::class), $http);
+        $result = $this->createController(externalCsv: $csv)->read(DatasourceController::DATASET_TYPE_EXTERNAL_CSV, [
+            'link' => '{"link":"https://example.org/data.csv","numberFormat":"dot"}', 'user_id' => 'u1',
+        ], false);
+
+        $this->assertSame(0, $result['error']);
+        $this->assertSame([
+            ['A', '0.0000000001'], ['B', '0.00000000008'], ['C', '100000000000000000000'],
+            ['D', 'unavailable'], ['E', 0],
+        ], $result['data']);
+        $this->assertSame('0.0000000001', ClassicDecimal::normalize($result['data'][1][1]));
+        $this->assertFalse(ClassicDecimal::normalize($result['data'][2][1]));
+    }
+
+    public function testCsvImportHandlesSignedAndExponentialValuesWithoutChangingLiveTypes(): void {
+        $csv = $this->createMock(LocalCsv::class);
+        $csv->method('readData')->willReturn([
+            'header' => ['Region', 'Amount'], 'error' => 0,
+            'data' => [
+                ['A', '.25'], ['A', '-5.'], ['B', '-2.5e+1'], ['B', '-1E-10'],
+                ['C', '0.1'], ['C', '-.10'], ['D', '0.125'],
+            ],
+        ]);
+        $controller = $this->createController($csv);
+        $metadata = ['link' => '/data.csv', 'user_id' => 'u1'];
+        $import = $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata, false);
+        $this->assertSame([['A', '-4.75'], ['B', '-25.0000000001'], ['C', 0], ['D', '0.125']], $import['data']);
+        $live = $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, $metadata);
+        $this->assertSame([['A', -4.75], ['B', -25.0000000001], ['C', 0.0], ['D', 0.125]], $live['data']);
+    }
+
+    public function testCsvImportRejectsUnboundedExponentBeforeExpandingIt(): void {
+        $csv = $this->createMock(LocalCsv::class);
+        $csv->method('readData')->willReturn([
+            'header' => ['Region', 'Amount'], 'error' => 0, 'data' => [['A', '1e999999999']],
+        ]);
+        $result = $this->createController($csv)->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, [
+            'link' => '/data.csv', 'user_id' => 'u1',
+        ], false);
+        $this->assertSame('Decimal exponent out of range', $result['error']);
+    }
+
     public function testSaveChecksValueListAndLegacyDropdownAgainstFreshChoices(): void {
         $datasource = $this->createMock(\OCA\Analytics\Datasource\LocalCsv::class);
         $modes = ['id' => 'mode', 'name' => 'Mode', 'type' => 'valueList', 'placeholder' => 'first/second'];
@@ -876,7 +950,8 @@ class DatasourceControllerTest extends TestCase {
         ?\OCA\Analytics\Datasource\LocalSpreadsheet $spreadsheet = null,
         ?\OCP\IUserSession $userSession = null,
         ?\OCA\Analytics\Datasource\LocalJson $localJson = null,
-        ?DatasourcePolicy $policy = null
+        ?DatasourcePolicy $policy = null,
+        ?ExternalCsv $externalCsv = null
     ): DatasourceController {
         $appConfig = $this->createMock(\OCP\IAppConfig::class);
         $appConfig->method('getValueString')->willReturn('');
@@ -894,7 +969,7 @@ class DatasourceControllerTest extends TestCase {
             $this->createMock(\OCA\Analytics\Datasource\Regex::class),
             $this->createMock(\OCA\Analytics\Datasource\ExternalJson::class),
             $localJson ?? $this->createMock(\OCA\Analytics\Datasource\LocalJson::class),
-            $this->createMock(\OCA\Analytics\Datasource\ExternalCsv::class),
+            $externalCsv ?? $this->createMock(ExternalCsv::class),
             $spreadsheet ?? $this->createMock(\OCA\Analytics\Datasource\LocalSpreadsheet::class),
             new FakeL10N(),
             $dispatcher ?? $this->createMock(\OCP\EventDispatcher\IEventDispatcher::class),

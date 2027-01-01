@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Analytics\Datasource;
 
+use OCA\Analytics\Storage\DecimalMath;
 use OCP\IL10N;
 
 final class CsvNumberFormat {
@@ -43,5 +44,16 @@ final class CsvNumberFormat {
 			}
 			return str_replace(',', '', $number);
 		};
+	}
+
+	/** Keep the first value exact and round only after the group has been summed. */
+	public static function add(int|string $total, int|string $value): int|string {
+		$value = trim((string)$value);
+		// CSV also accepts scientific notation and values such as ".5" or "5.".
+		if (!preg_match('/^[+-]?\d+(?:\.\d+)?$/D', $value)) {
+			$value = DecimalMath::expand($value);
+		}
+		$result = $total === 0 ? $value : DecimalMath::add((string)$total, $value);
+		return (string)(int)$result === $result ? (int)$result : $result;
 	}
 }

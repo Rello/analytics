@@ -8,8 +8,8 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const {launchBrowser} = require('./browser');
-const { createReportFixture, closeScenario } = require('./fixtures/reports');
-const { uploadFileFixture, deleteFileFixture } = require('./fixtures/files');
+const { createReportFixture, closeScenario, fixtureApi } = require('./fixtures/reports');
+const { uploadFileFixture, deleteFileFixture, importCsvFixture } = require('./fixtures/files');
 const {
   assertSimulationData,
   attachPageIssueListeners,
@@ -53,7 +53,12 @@ const customColumnValues = ['Solar', 'Manual month'];
     const {reportId, datasetId} = await createReportFixture(page, reportName, {seed: true});
 
     steps.push('upload private CSV fixture');
-    uploaded = await uploadFileFixture(page, fileName, 'Date;Value\n2022-09-06;1.234,50\n2022-09-06;2,50\n2022-09-07;20', 'text/csv');
+    const csv = 'Date;Value\n2022-09-06;1.234,50\n2022-09-06;2,50\n2022-09-07;1000000000,0000000001\n2022-09-07;-1000000000';
+    uploaded = await uploadFileFixture(page, fileName, csv, 'text/csv');
+    const replacement = await fixtureApi(page, 'dataload', 'POST', {datasetId, datasourceId: 1});
+    await fixtureApi(page, 'dataload/' + replacement.id, 'PUT', {
+      name: 'Replace', schedule: '', option: JSON.stringify({link: '/' + fileName, delete: 'true'}),
+    });
 
     steps.push('open automation tab');
     await openReportAutomationTab(page, reportName, {reportId, datasetId});
@@ -63,6 +68,9 @@ const customColumnValues = ['Solar', 'Manual month'];
     await page.waitForFunction(() => OCA.Analytics.Datasource.registeredDatasourceLoading === false);
     await selectDataloadSource(page, 'Nextcloud Files: CSV');
     const dataloadId = String(await createDataloadEntry(page));
+    await openDataloadEntry(page, replacement.id);
+    assert.equal(await page.locator('#delete').inputValue(), 'true');
+    await openDataloadEntry(page, dataloadId);
     await fillRequired(page, '#dataloadName', dataloadName, 'dataload name');
     await clickFirst(page, ['#link'], 'local file picker');
     await chooseLocalFile(page, fileName);
@@ -97,9 +105,24 @@ const customColumnValues = ['Solar', 'Manual month'];
     await closeAnalyticsDialog(page);
     await page.unroute(emptyPreviewUrl);
 
-    steps.push('configure column picker');
+    steps.push('store exact CSV sums alongside existing data');
     assert.equal(await page.locator('#numberFormat').inputValue(), 'default');
-    await page.locator('#numberFormat').selectOption('comma');
+    await page.getByRole('combobox', {name: 'Input number format'}).selectOption('comma');
+    await page.locator('#dataloadSchedule').selectOption('h');
+    await waitForToastAndDismiss(page);
+    const {dataloads} = await fixtureApi(page, 'dataload?datasetId=' + datasetId);
+    const options = id => JSON.parse(dataloads.find(job => String(job.id) === String(id)).option);
+    assert.equal(options(replacement.id).delete, 'true');
+    assert.equal(options(dataloadId).delete, 'false');
+    const before = (await fixtureApi(page, 'data/' + reportId)).data;
+    const load = await fixtureApi(page, 'dataload/execute', 'POST', {dataloadId});
+    assert.deepEqual([load.insert, load.error], [2, 0]);
+    const after = (await fixtureApi(page, 'data/' + reportId)).data;
+    assert.deepEqual(after.filter(row => !row[0].startsWith('2022-')), before);
+    assert.deepEqual(after.filter(row => row[0].startsWith('2022-')).map(row => [row[0], Number(row[2])]),
+      [['2022-09-06', 1237], ['2022-09-07', 0.0000000001]]);
+
+    steps.push('configure column picker');
     await clickFirst(page, ['#columns'], 'columns dialog');
     await page.locator('.analyticsDialogHeader, #analyticsDialogContainer h2').filter({ hasText: 'Column Picker' }).first()
       .waitFor({ state: 'visible', timeout: 10000 });
@@ -201,6 +224,19 @@ const customColumnValues = ['Solar', 'Manual month'];
 
     steps.push('cleanup local csv dataload');
     await deleteCurrentDataloadEntry(page, datasetId, dataloadId);
+    await openDataloadEntry(page, replacement.id);
+    await deleteCurrentDataloadEntry(page, datasetId, replacement.id);
+
+    steps.push('verify manual file import and partial failure');
+    const simple = await importCsvFixture(page, datasetId, 'Region;Amount\nWest;12.345');
+    const partial = await importCsvFixture(page, datasetId, 'Region;Month;Other;Amount\nEast;May;999;22\nBad;May;12;invalid');
+    assert.deepEqual([simple.insert, simple.error, partial.insert, partial.error], [1, 0, 1, 1]);
+    assert.match(partial.message, /valid number/);
+    const stored = (await fixtureApi(page, 'data/' + reportId)).data;
+    assert.deepEqual(stored.filter(row => !['West', 'East'].includes(row[0])), after);
+    assert.equal(Number(stored.find(row => row[0] === 'West')[2]), 12.345);
+    const east = stored.find(row => row[0] === 'East');
+    assert.deepEqual([east[1], Number(east[2])], ['May', 22]);
 
     const result = {
       scriptId: config.scriptId,

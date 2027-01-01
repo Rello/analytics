@@ -72,7 +72,7 @@ Use one session at a time for accessibility checks, which change real preference
 | Command | Scope |
 |---|---|
 | `node --test tests/playwright/runner.test.js` | Registration, results and fixture handling without a browser. Also runs via `./tests/run-playwright.sh tests/playwright/runner.test.js`. |
-| `./tests/run-playwright.sh local` | Asset loading, PDF upload, touch tooltips, dashboard formatting and time aggregation without Nextcloud. |
+| `./tests/run-playwright.sh local` | Asset loading, PDF upload, touch tooltips, dashboard formatting, data load selection and time aggregation without Nextcloud. |
 | `./tests/run-playwright.sh connected` | Scenarios against Nextcloud, including 15 (`classic_writes`) for V4 row readback, rejected writes and deletion. |
 | `./tests/run-playwright.sh remote` | GitHub and external JSON/CSV tests (38 and 41–43). Nextcloud must be able to reach GitHub. |
 | `./tests/run-playwright.sh full` | Default. Runs all three groups. `regression` is an alias. |

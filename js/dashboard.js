@@ -198,7 +198,7 @@ OCA.Analytics.Dashboard = {
                         }
                     }
 
-                    if (data['status'] !== 'nodata' && data['data'].length > 20) {
+                    if (data.data?.length > 20) {
                         data['data'] = data['data'].slice(data['data'].length - 20); //just the last 20 records for the micro charts
                     }
 
@@ -226,6 +226,7 @@ OCA.Analytics.Dashboard = {
     },
 
     processReceivedData: function (data) {
+        if (!data.data?.length || Number(data.error ?? 0) !== 0) return data;
         data.options.chartoptions = OCA.Analytics.ChartOptions.parseAndNormalize(data.options.chartoptions);
 
         data.options.dataoptions = OCA.Analytics.Flexible.parseDataOptions(data.options.dataoptions);
@@ -261,33 +262,25 @@ OCA.Analytics.Dashboard = {
 
         let report = jsondata['options']['name'];
         let reportId = jsondata['options']['id'];
-        let type = jsondata['options']['visualization'];
-        let value, data, subheader;
+        const type = jsondata.options.visualization;
         const widgetItem = document.getElementById('analyticsWidgetItem-report-' + reportId);
         if (!widgetItem) {
             return;
         }
 
-        if (Array.isArray(jsondata['data']) && jsondata['data'].length > 0 && type === 'table') {
-            data = jsondata['data'][jsondata['data'].length - 1];
-            subheader = data[0];
-            value = data[data.length - 1];
-        } else if (Array.isArray(jsondata['data']) && jsondata['data'].length > 0) {
-            data = jsondata['data'][jsondata['data'].length - 1];
-            subheader = jsondata['options']['subheader'];
-            value = data[data.length - 1];
+        const failed = Number(jsondata.error ?? 0) !== 0;
+        const data = !failed && Array.isArray(jsondata.data) ? jsondata.data.at(-1) : null;
+        let subheader;
+        if (data) {
+            subheader = type === 'table' ? data[0] : jsondata.options.subheader;
         } else {
-            subheader = 'no data';
-            value = 0;
-            type = 'table';
-            data = [];
+            subheader = failed ? jsondata.error : t('analytics', 'No data found');
         }
-
-        // pass the last dimension index for threshold evaluation
-        let widgetRow = OCA.Analytics.Dashboard.buildWidgetRow(report, reportId, subheader, value, jsondata.thresholds, data.length - 1, jsondata);
+        const widgetRow = OCA.Analytics.Dashboard.buildWidgetRow(report, reportId, subheader, data, jsondata);
         widgetItem.replaceChildren(widgetRow);
         widgetItem.addEventListener('click', OCA.Analytics.Dashboard.handleNavigationClicked);
 
+        if (!data) return;
         if (type !== 'table') {
             document.getElementById('kpi' + reportId).remove();
             let ctx = document.getElementById('myChart' + jsondata['options']['id']).getContext('2d');
@@ -315,9 +308,7 @@ OCA.Analytics.Dashboard = {
         return emptyState;
     },
 
-    buildWidgetRow: function (report, reportId, subheader, value, thresholds, dimension, reportData) {
-        let thresholdColor = OCA.Analytics.Visualization.validateThreshold(dimension, value, thresholds);
-        value = OCA.Analytics.Dashboard.formatWidgetValue(value, reportData, dimension);
+    buildWidgetRow: function (report, reportId, subheader, data, reportData) {
         let href = OC.generateUrl('apps/analytics/r/' + reportId);
 
         const link = document.createElement('a');
@@ -336,7 +327,12 @@ OCA.Analytics.Dashboard = {
 
         content1.appendChild(reportElement);
         content1.appendChild(subheaderElement);
+        link.appendChild(content1);
+        if (!data) return link;
 
+        const dimension = data.length - 1;
+        const thresholdColor = OCA.Analytics.Visualization.validateThreshold(dimension, data[dimension], reportData.thresholds);
+        const value = OCA.Analytics.Dashboard.formatWidgetValue(data[dimension], reportData, dimension);
         const content2 = document.createElement('div');
         content2.className = 'analyticsWidgetContent2';
 
@@ -362,7 +358,6 @@ OCA.Analytics.Dashboard = {
         content2.appendChild(kpiContainer);
         content2.appendChild(chartContainer);
 
-        link.appendChild(content1);
         link.appendChild(content2);
 
         return link;

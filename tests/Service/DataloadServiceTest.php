@@ -23,6 +23,29 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 class DataloadServiceTest extends TestCase {
+	public function testFileImportUsesLastColumnAndReportsPartialFailure(): void {
+		$source = $this->createMock(DatasourceController::class);
+		$source->method('read')->willReturn(['error' => 0, 'data' => [
+			['A', '12.345'], ['B', 'May', '999', '22'], ['C', 'June', 'invalid'],
+		]]);
+		$datasets = $this->createMock(DatasetService::class);
+		$datasets->method('readOwn')->willReturn(['id' => 42]);
+		$datasets->expects($this->once())->method('provider')->with(42);
+		$storage = $this->createMock(StorageService::class);
+		$rows = [];
+		$storage->method('update')->willReturnCallback(static function ($id, $first, $second, $value) use (&$rows) {
+			if ($value === 'invalid') {
+				return ['insert' => 0, 'update' => 0, 'error' => 1, 'message' => 'Invalid number'];
+			}
+			$rows[] = [$id, $first, $second, $value];
+			return ['insert' => 1, 'update' => 0, 'error' => 0];
+		});
+		$service = $this->createService($source, $this->createMock(DataloadMapper::class), $datasets, storageService: $storage);
+		$result = $service->importFile(42, '/data.csv', true);
+		$this->assertSame([[42, 'A', null, '12.345'], [42, 'B', 'May', '22']], $rows);
+		$this->assertSame(['insert' => 2, 'update' => 0, 'error' => 1, 'message' => 'Invalid number'], $result);
+	}
+
 	public function testManualEntryAndClipboardPreserveThreeFractionalDigits(): void {
 		$datasets = $this->createMock(DatasetService::class);
 		$datasets->method('readOwn')->willReturn(['id' => 42]);

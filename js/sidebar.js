@@ -1894,15 +1894,17 @@ OCA.Analytics.Sidebar.Backend = {
                 return data;
             })
             .then(data => {
+                const summary = data.insert + ' ' + t('analytics', 'records inserted') + ', ' + data.update + ' ' + t('analytics', 'records updated');
+                const changed = data.insert || data.update;
                 if (Number(data.error) === 0) {
-                    OCA.Analytics.Notification.notification('success', data.insert + ' ' + t('analytics', 'records inserted') + ', ' + data.update + ' ' + t('analytics', 'records updated'));
-                    if (!OCA.Analytics.isDataset && !OCA.Analytics.Sidebar.Data.flexibleDescriptor) {
-                        OCA.Analytics.Report.resetContentArea();
-                        OCA.Analytics.Report.Backend.getData();
-                    }
+                    OCA.Analytics.Notification.notification('success', summary);
                 } else {
-                    const validation = Array.isArray(data.validationErrors) ? data.validationErrors[0] : null;
-                    OCA.Analytics.Notification.notification('error', validation?.message || data.error);
+                    const reason = data.validationErrors?.[0]?.message || data.message || data.error;
+                    OCA.Analytics.Notification.notification('error', changed ? summary + '. ' + reason : reason);
+                }
+                if (changed && !OCA.Analytics.isDataset && !OCA.Analytics.Sidebar.Data.flexibleDescriptor) {
+                    OCA.Analytics.Report.resetContentArea();
+                    OCA.Analytics.Report.Backend.getData();
                 }
             })
             .catch(error => {

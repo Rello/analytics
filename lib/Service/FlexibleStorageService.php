@@ -13,6 +13,7 @@ use OCA\Analytics\Db\FlexibleStorageMapper;
 use OCA\Analytics\Db\ReportMapper;
 use OCA\Analytics\Exception\FlexibleStorageException;
 use OCA\Analytics\Storage\DatasetStorageResolver;
+use OCA\Analytics\Storage\DecimalMath;
 use OCA\Analytics\Storage\FlexibleColumnResolver;
 use OCA\Analytics\Storage\FlexibleValueNormalizer;
 use Psr\Log\LoggerInterface;
@@ -867,7 +868,7 @@ class FlexibleStorageService {
 			}
 			$groups[$key]['count']++;
 			foreach ($measureIndexes as $index) {
-				$groups[$key]['row'][$index] = $this->decimalAdd($groups[$key]['row'][$index], (string)($row[$index] ?? '0'));
+				$groups[$key]['row'][$index] = DecimalMath::add($groups[$key]['row'][$index], (string)($row[$index] ?? '0'));
 			}
 		}
 
@@ -876,7 +877,7 @@ class FlexibleStorageService {
 			$row = $group['row'];
 			if ($option['mode'] === 'average') {
 				foreach ($measureIndexes as $index) {
-					$row[$index] = $this->decimalDivide($row[$index], $group['count']);
+					$row[$index] = DecimalMath::divide($row[$index], $group['count']);
 				}
 			}
 			$result[] = array_values($row);
@@ -921,10 +922,10 @@ class FlexibleStorageService {
 				$totals[$key] = '0';
 				$order[$key] = count($order);
 			}
-			$totals[$key] = $this->decimalAdd($totals[$key], (string)($row[$measureIndex] ?? '0'));
+			$totals[$key] = DecimalMath::add($totals[$key], (string)($row[$measureIndex] ?? '0'));
 		}
 		uksort($totals, function (string $left, string $right) use ($totals, $order, $option): int {
-			$comparison = $this->decimalCompare($totals[$left], $totals[$right]);
+			$comparison = DecimalMath::compare($totals[$left], $totals[$right]);
 			if ($comparison === 0) {
 				return $order[$left] <=> $order[$right];
 			}
@@ -959,7 +960,7 @@ class FlexibleStorageService {
 				continue;
 			}
 			foreach ($measureIndexes as $index) {
-				$others[$othersKey][$index] = $this->decimalAdd((string)($others[$othersKey][$index] ?? '0'), (string)($row[$index] ?? '0'));
+				$others[$othersKey][$index] = DecimalMath::add((string)($others[$othersKey][$index] ?? '0'), (string)($row[$index] ?? '0'));
 			}
 		}
 		return array_merge($result, array_values($others));
@@ -988,7 +989,7 @@ class FlexibleStorageService {
 				if ($a === null || $b === null) {
 					$comparison = $a === null ? -1 : 1;
 				} elseif ($item['column']['role'] === 'measure' || $item['column']['type'] === 'decimal') {
-					$comparison = $this->decimalCompare((string)$a, (string)$b);
+					$comparison = DecimalMath::compare((string)$a, (string)$b);
 				} else {
 					// A Boolean dimension sorts as '' (false), '1' (true) and the Top-N label 'others'.
 					$comparison = strcmp((string)$a, (string)$b);
@@ -1000,123 +1001,6 @@ class FlexibleStorageService {
 			return $left['index'] <=> $right['index'];
 		});
 		return array_column($decorated, 'row');
-	}
-
-	private function decimalAdd(string $left, string $right): string {
-		[$leftSign, $leftDigits, $leftScale] = $this->decimalParts($left);
-		[$rightSign, $rightDigits, $rightScale] = $this->decimalParts($right);
-		$scale = max($leftScale, $rightScale);
-		$leftDigits .= str_repeat('0', $scale - $leftScale);
-		$rightDigits .= str_repeat('0', $scale - $rightScale);
-		if ($leftSign === $rightSign) {
-			$digits = $this->unsignedAdd($leftDigits, $rightDigits);
-			$sign = $leftSign;
-		} else {
-			$comparison = $this->unsignedCompare($leftDigits, $rightDigits);
-			if ($comparison === 0) {
-				return '0';
-			}
-			[$larger, $smaller, $sign] = $comparison > 0
-				? [$leftDigits, $rightDigits, $leftSign]
-				: [$rightDigits, $leftDigits, $rightSign];
-			$digits = $this->unsignedSubtract($larger, $smaller);
-		}
-		return $this->formatDecimal($sign, $digits, $scale);
-	}
-
-	private function decimalCompare(string $left, string $right): int {
-		[$leftSign, $leftDigits, $leftScale] = $this->decimalParts($left);
-		[$rightSign, $rightDigits, $rightScale] = $this->decimalParts($right);
-		if ($leftSign !== $rightSign) {
-			return $leftSign <=> $rightSign;
-		}
-		$scale = max($leftScale, $rightScale);
-		$comparison = $this->unsignedCompare($leftDigits . str_repeat('0', $scale - $leftScale), $rightDigits . str_repeat('0', $scale - $rightScale));
-		return $leftSign < 0 ? -$comparison : $comparison;
-	}
-
-	private function decimalDivide(string $value, int $divisor): string {
-		[$sign, $digits, $scale] = $this->decimalParts($value);
-		$targetScale = 10;
-		if ($scale < $targetScale) {
-			$digits .= str_repeat('0', $targetScale - $scale);
-			$scale = $targetScale;
-		}
-		$quotient = '';
-		$remainder = 0;
-		foreach (str_split($digits) as $digit) {
-			$current = ($remainder * 10) + (int)$digit;
-			$quotient .= (string)intdiv($current, $divisor);
-			$remainder = $current % $divisor;
-		}
-		$quotient = ltrim($quotient, '0') ?: '0';
-		if ($remainder * 2 >= $divisor) {
-			$quotient = $this->unsignedAdd($quotient, '1');
-		}
-		return $this->formatDecimal($sign, $quotient, $scale);
-	}
-
-	/** @return array{int,string,int} */
-	private function decimalParts(string $value): array {
-		$value = trim($value);
-		if (preg_match('/^([+-]?)([0-9]+)(?:\.([0-9]+))?$/D', $value, $match) !== 1) {
-			throw new FlexibleStorageException('invalid_numeric_result', 'A database aggregate returned a non-decimal value.', ['value' => $value], 500);
-		}
-		$digits = ltrim($match[2] . ($match[3] ?? ''), '0') ?: '0';
-		$sign = ($match[1] ?? '') === '-' && $digits !== '0' ? -1 : 1;
-		return [$sign, $digits, strlen($match[3] ?? '')];
-	}
-
-	private function unsignedCompare(string $left, string $right): int {
-		$left = ltrim($left, '0') ?: '0';
-		$right = ltrim($right, '0') ?: '0';
-		return strlen($left) === strlen($right) ? strcmp($left, $right) <=> 0 : strlen($left) <=> strlen($right);
-	}
-
-	private function unsignedAdd(string $left, string $right): string {
-		$length = max(strlen($left), strlen($right));
-		$left = str_pad($left, $length, '0', STR_PAD_LEFT);
-		$right = str_pad($right, $length, '0', STR_PAD_LEFT);
-		$result = '';
-		$carry = 0;
-		for ($index = $length - 1; $index >= 0; $index--) {
-			$sum = (int)$left[$index] + (int)$right[$index] + $carry;
-			$result = (string)($sum % 10) . $result;
-			$carry = intdiv($sum, 10);
-		}
-		return ($carry > 0 ? (string)$carry : '') . $result;
-	}
-
-	private function unsignedSubtract(string $left, string $right): string {
-		$right = str_pad($right, strlen($left), '0', STR_PAD_LEFT);
-		$result = '';
-		$borrow = 0;
-		for ($index = strlen($left) - 1; $index >= 0; $index--) {
-			$digit = (int)$left[$index] - (int)$right[$index] - $borrow;
-			if ($digit < 0) {
-				$digit += 10;
-				$borrow = 1;
-			} else {
-				$borrow = 0;
-			}
-			$result = (string)$digit . $result;
-		}
-		return ltrim($result, '0') ?: '0';
-	}
-
-	private function formatDecimal(int $sign, string $digits, int $scale): string {
-		$digits = str_pad($digits, $scale + 1, '0', STR_PAD_LEFT);
-		if ($scale > 0) {
-			$value = substr($digits, 0, -$scale) . '.' . substr($digits, -$scale);
-			$value = rtrim(rtrim($value, '0'), '.');
-		} else {
-			$value = $digits;
-		}
-		$value = ltrim($value, '0');
-		if ($value === '' || str_starts_with($value, '.')) {
-			$value = '0' . $value;
-		}
-		return $sign < 0 && $value !== '0' ? '-' . $value : $value;
 	}
 
 	private function apiValue(array $column, mixed $value, bool $aggregate, string $aggregation): mixed {

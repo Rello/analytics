@@ -166,6 +166,11 @@ OCA.Analytics.Visualization = {
             .includes(OCA.Analytics.Visualization.normalizeThresholdString(a).toLowerCase()),
     },
 
+    matchesThreshold: function (threshold, value) {
+        const operator = OCA.Analytics.Visualization.thresholdOperators[String(threshold.option).toUpperCase()];
+        return operator?.(value, threshold.value) === true;
+    },
+
     normalizeThresholdString: function (value) {
         if (value === null || value === undefined) {
             return '';
@@ -187,44 +192,44 @@ OCA.Analytics.Visualization = {
         return normalizedValue;
     },
 
-    compareValues: function (a, b, fn) {
-        function normalizeNumberString(str) {
-            if (typeof str !== "string") return str;
-            str = str.trim();
-            const hasComma = str.includes(',');
-            const hasDot = str.includes('.');
+    normalizeThresholdNumber: function (str) {
+        str = str.trim();
+        const hasComma = str.includes(',');
+        const hasDot = str.includes('.');
 
-            if (hasComma && hasDot) {
-                if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
-                    // comma as decimal separator
-                    str = str.replace(/\./g, '');
-                    str = str.replace(',', '.');
-                } else {
-                    // dot as decimal separator
-                    str = str.replace(/,/g, '');
-                }
-            } else if (hasComma) {
-                str = str.indexOf(',') !== str.lastIndexOf(',') ? str.replace(/,/g, '') : str.replace(',', '.');
-            } else if (hasDot && str.indexOf('.') !== str.lastIndexOf('.')) {
+        if (hasComma && hasDot) {
+            if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
+                // comma as decimal separator
                 str = str.replace(/\./g, '');
+                str = str.replace(',', '.');
+            } else {
+                // dot as decimal separator
+                str = str.replace(/,/g, '');
             }
-
-            return str.replace(/\s/g, '');
+        } else if (hasComma) {
+            str = str.indexOf(',') !== str.lastIndexOf(',') ? str.replace(/,/g, '') : str.replace(',', '.');
+        } else if (hasDot && str.indexOf('.') !== str.lastIndexOf('.')) {
+            str = str.replace(/\./g, '');
         }
 
+        return str.replace(/\s/g, '').replace(/^([+-]?)\./, (_, sign) => sign + '0.');
+    },
+
+    compareValues: function (a, b, fn) {
         const normalizedA = OCA.Analytics.Visualization.normalizeThresholdString(a);
         const normalizedB = OCA.Analytics.Visualization.normalizeThresholdString(b);
-        const normA = normalizeNumberString(normalizedA);
-        const normB = normalizeNumberString(normalizedB);
-
-        const numericRegex = /^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
-        const isNumA = numericRegex.test(normA);
-        const isNumB = numericRegex.test(normB);
-
-        if (isNumA && isNumB) {
-            const numA = parseFloat(normA);
-            const numB = parseFloat(normB);
-            return fn(numA, numB);
+        // Keep decimal digits intact and bound the exponent used for padding.
+        const decimal = /^([+-]?\d+)(?:\.(\d*))?(?:e([+-]?\d{1,3}))?$/i;
+        const left = decimal.exec(OCA.Analytics.Visualization.normalizeThresholdNumber(normalizedA));
+        const right = decimal.exec(OCA.Analytics.Visualization.normalizeThresholdNumber(normalizedB));
+        if (left && right) {
+            const [, wholeA, fractionA = '', exponentA = 0] = left;
+            const [, wholeB, fractionB = '', exponentB = 0] = right;
+            const shift = (fractionB.length - exponentB) - (fractionA.length - exponentA);
+            return fn(
+                BigInt(wholeA + fractionA + '0'.repeat(Math.max(0, shift))),
+                BigInt(wholeB + fractionB + '0'.repeat(Math.max(0, -shift)))
+            );
         }
         return fn(normalizedA.toLowerCase(), normalizedB.toLowerCase());
     },
@@ -931,8 +936,10 @@ OCA.Analytics.Visualization = {
             data: data,
             columns: columns,
             language: language,
-            rowCallback: function (row, data, index) {
-                OCA.Analytics.Visualization.dataTableRowCallback(row, data, index, jsondata.thresholds || [], tableOptions);
+            rowCallback: function (row, data, index, displayIndex, dataIndex) {
+                // Pivot rows combine multiple source records. Other rows retain their original data index.
+                const sourceRow = tableOptions.layout?.columns?.length ? null : jsondata.data[dataIndex];
+                OCA.Analytics.Visualization.dataTableRowCallback(row, data, index, jsondata.thresholds || [], tableOptions, sourceRow);
             },
             footerCallback: function () {
                 OCA.Analytics.Visualization.dataTablefooterCallback(this.api(), tableOptions);
@@ -1378,8 +1385,9 @@ OCA.Analytics.Visualization = {
      * @param {number} index - Row index
      * @param {Array} thresholds - Defined threshold rules
      * @param {Object} tableOptions - Current table options
+     * @param {Array|null} sourceRow - Unformatted source values for a non-pivoted row
      */
-    dataTableRowCallback: function (row, data, index, thresholds, tableOptions) {
+    dataTableRowCallback: function (row, data, index, thresholds, tableOptions, sourceRow) {
 
         thresholds = thresholds.filter(p => p.option !== 'new');
 
@@ -1409,24 +1417,9 @@ OCA.Analytics.Visualization = {
                 continue;
             }
 
-            const cellValue = data[displayDimIndex];
-            let option = String(threshold['option']).toUpperCase();
-
-            // allow old option values
-            const optionMap = {
-                '=': 'EQ',
-                '>': 'GT',
-                '<': 'LT',
-                '>=': 'GE',
-                '<=': 'LE',
-                '!=': 'NE',
-            };
-            option = optionMap[option] || option;
-
-            const comparison = OCA.Analytics.Visualization.thresholdOperators[option](cellValue, threshold['value']);
-
-            const severity = parseInt(threshold['severity']);
-            if (comparison === true) {
+            const cellValue = sourceRow?.[sourceDimIndex] ?? data[displayDimIndex];
+            if (OCA.Analytics.Visualization.matchesThreshold(threshold, cellValue)) {
+                const severity = parseInt(threshold.severity);
                 let color;
 
                 if (threshold['coloring'] === 'row') {
@@ -1638,7 +1631,7 @@ OCA.Analytics.Visualization = {
         }
 
         let dimension = jsondata.data[0].length - 1
-        let thresholdColor = OCA.Analytics.Visualization.validateThreshold(dimension, rawValue, jsondata.thresholds);
+        let thresholdColor = OCA.Analytics.Visualization.validateThreshold(dimension, sourceValue, jsondata.thresholds);
 
         // Create the KPI content dynamically
         const kpiContent = document.createElement('div');
@@ -2136,7 +2129,7 @@ OCA.Analytics.Visualization = {
         }
 
         thresholds.forEach((threshold, index) => {
-            const thresholdValue = parseFloat(threshold.value || threshold.target);
+            const thresholdValue = parseFloat(OCA.Analytics.Visualization.normalizeThresholdNumber(String(threshold.value ?? threshold.target)));
             if (isNaN(thresholdValue)) return;
 
             const severity = parseInt(threshold.severity);
@@ -3011,30 +3004,18 @@ OCA.Analytics.Visualization = {
     validateThreshold: function (dimension, value, thresholds) {
         let thresholdColor;
 
-        thresholds = thresholds.filter(p => p.dimension === dimension);
-
-        for (let threshold of thresholds) {
-            let option = String(threshold['option']).toUpperCase();
-            const optionMap = {
-                '=': 'EQ',
-                '>': 'GT',
-                '<': 'LT',
-                '>=': 'GE',
-                '<=': 'LE',
-                '!=': 'NE',
-            };
-            option = optionMap[option] || option;
-
-            const comparison = OCA.Analytics.Visualization.thresholdOperators[option](value, threshold['value']);
-            threshold['severity'] = parseInt(threshold['severity']);
-            if (comparison === true) {
-                if (threshold['severity'] === 2) {
-                    thresholdColor = 'color: ' + OCA.Analytics.Visualization.thresholdColorNumberRed;
-                } else if (threshold['severity'] === 3) {
-                    thresholdColor = 'color: ' + OCA.Analytics.Visualization.thresholdColorNumberOrange;
-                } else if (threshold['severity'] === 4) {
-                    thresholdColor = 'color: ' + OCA.Analytics.Visualization.thresholdColorNumberGreen;
-                }
+        for (const threshold of thresholds) {
+            if (Number(threshold.dimension) !== Number(dimension)
+                || !OCA.Analytics.Visualization.matchesThreshold(threshold, value)) {
+                continue;
+            }
+            const severity = Number(threshold.severity);
+            if (severity === 2) {
+                thresholdColor = 'color: ' + OCA.Analytics.Visualization.thresholdColorNumberRed;
+            } else if (severity === 3) {
+                thresholdColor = 'color: ' + OCA.Analytics.Visualization.thresholdColorNumberOrange;
+            } else if (severity === 4) {
+                thresholdColor = 'color: ' + OCA.Analytics.Visualization.thresholdColorNumberGreen;
             }
         }
 
