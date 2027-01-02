@@ -143,7 +143,7 @@ OCA.Analytics.Wizard = {
         xhr.send();
     },
 
-    demo: async function () {
+    demo: async function ({firstStart = false} = {}) {
         if (OCA.Analytics.Wizard.demoInstalling) return;
         OCA.Analytics.Wizard.demoInstalling = true;
         try {
@@ -154,7 +154,7 @@ OCA.Analytics.Wizard = {
             if (!response.ok || !(Number(result.panoramaId) > 0)) throw new Error('Demo import failed');
             OCA.Analytics.Wizard.dismissWizard();
             OCA.Analytics.Wizard.close();
-            window.location.href = OC.generateUrl('apps/analytics/pa/' + result.panoramaId);
+            window.location.href = OC.generateUrl('apps/analytics/pa/' + result.panoramaId) + (firstStart ? '#first-start' : '');
         } catch (error) {
             OCA.Analytics.Notification.notification('error', t('analytics', 'Import failed'));
         } finally {

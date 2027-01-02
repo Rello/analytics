@@ -452,6 +452,36 @@ button, .button {
     align-items: center;
 }
 
+#analytics-recent {
+    width: min(100%, 28rem);
+}
+
+#analytics-recent-heading {
+    text-align: center;
+}
+
+.analytics-overview-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: var(--default-clickable-area);
+    padding-inline: 12px;
+    border-radius: var(--border-radius-large);
+}
+
+.analytics-overview-item:is(:hover, :focus-visible) {
+    background: var(--color-background-hover);
+}
+
+.analytics-overview-name {
+    overflow-wrap: anywhere;
+}
+
+.analytics-overview-type {
+    color: var(--color-text-maxcontrast);
+}
+
 #app-sidebar .close {
     position: absolute;
     top: 0;

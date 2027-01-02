@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Reopen recently viewed reports, panoramas and datasets from the Analytics overview.
 - Choose a decimal comma or decimal point for numbers in local and external CSV files. Existing reports keep their current behavior. [#627](https://github.com/Rello/analytics/issues/627)
 - Administrators can enable all data sources or open Review to select individual sources for live reports and imports.
 - Administrators can compare live and stored report counts, review data loads and dataset sizes, and see when to contact support about unmatched records or missing dataset owners.

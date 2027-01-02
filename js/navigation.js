@@ -99,7 +99,7 @@ OCA.Analytics.Navigation = {
 
                 if (navigationItem === undefined) {
                     OCA.Analytics.Navigation.collapseAllGroups();
-                    OCA.Analytics.Dashboard.init();
+                    OCA.Analytics.Navigation.showOverview();
                 } else {
                     let navigationType = navigationItem[1]; // r, pa, d
                     let navigationId = navigationItem[2];
@@ -114,18 +114,7 @@ OCA.Analytics.Navigation = {
 
                     if (navigationId && foundItem) {
                         OCA.Analytics.Sidebar?.close?.();
-                        // QuerySelector for both id and item_type
-                        const sectionMap = {report: 'section-reports', panorama: 'section-panoramas', dataset: 'section-datasets'};
-                        let navigationItemElem = document.querySelector(
-                            '#' + sectionMap[mappedType] + ' a[data-id="' + navigationId + '"][data-item_type="' + mappedType + '"]'
-                        );
-                        let parent = navigationItemElem?.parentElement;
-                        while (parent && parent.id !== 'navigationDatasets') {
-                            if (parent.classList.contains('collapsible')) {
-                                parent.classList.add('open');
-                            }
-                            parent = parent.parentElement;
-                        }
+                        const navigationItemElem = OCA.Analytics.Navigation.revealItem(mappedType, navigationId);
                         if (OCA.Analytics.isNewObject) {
                             OCA.Analytics.isNewObject = false;
                             document.querySelector(
@@ -137,6 +126,21 @@ OCA.Analytics.Navigation = {
                     }
                 }
             });
+    },
+
+    revealItem: function (itemType, id) {
+        const sectionMap = {report: 'section-reports', panorama: 'section-panoramas', dataset: 'section-datasets'};
+        const anchor = document.querySelector(
+            '#' + sectionMap[itemType] + ' a[data-id="' + id + '"][data-item_type="' + itemType + '"]'
+        );
+        let parent = anchor?.parentElement;
+        while (parent && parent.id !== 'navigationDatasets') {
+            if (parent.classList.contains('collapsible')) {
+                parent.classList.add('open');
+            }
+            parent = parent.parentElement;
+        }
+        return anchor;
     },
 
     buildNavigation: function (data) {
@@ -683,6 +687,11 @@ OCA.Analytics.Navigation = {
         }
     },
 
+    showOverview: function () {
+        OCA.Analytics.Dashboard.init();
+        OCA.Analytics.Recent.load();
+    },
+
     handleOverviewButton: function (evt) {
         const navigate = () => {
             // Only an explicit Overview click should collapse folders. Deletions reuse this view.
@@ -695,9 +704,7 @@ OCA.Analytics.Navigation = {
             if (document.querySelector('#navigationDatasets .active')) {
                 document.querySelector('#navigationDatasets .active').classList.remove('active');
             }
-            // ToDo: Do not reload DB all the time as it is already in the background
-            document.getElementById('ulAnalytics').innerHTML = '';
-            OCA.Analytics.Dashboard.init();
+            OCA.Analytics.Navigation.showOverview();
         };
 
         evt?.preventDefault();
@@ -707,6 +714,8 @@ OCA.Analytics.Navigation = {
     handleNavigationClicked: function (evt) {
         // ToDo: change app.js to register handler
         const navigate = () => {
+            // The first-start redirect displays the demo automatically. Drop its fragment when setting the normal URL.
+            const firstStart = window.location.href === evt.target.href + '#first-start';
             history.pushState(null, '', evt.target.href);
             OCA.Analytics.Navigation.closeMobileNavigation();
 
@@ -725,6 +734,7 @@ OCA.Analytics.Navigation = {
             let handler = OCA.Analytics.handlers['navigationClicked']?.[type];
             if (handler) {
                 handler(evt);
+                if (!firstStart) OCA.Analytics.Recent.record(type, evt.target.dataset.id);
             }
         };
 
@@ -1265,12 +1275,80 @@ OCA.Analytics.Navigation.Drag = {
     },
 }
 
+OCA.Analytics.Recent = {
+    pending: Promise.resolve(),
+    requestId: 0,
+
+    record: function (itemType, id) {
+        if (window.self !== window.top) return;
+
+        // Keep opens in navigation order without delaying the view being opened.
+        this.pending = this.pending.then(async () => {
+            const response = await fetch(OC.generateUrl('apps/analytics/recent'), {
+                method: 'POST',
+                headers: OCA.Analytics.headers(),
+                body: JSON.stringify({itemType, id: Number(id)}),
+                keepalive: true
+            });
+            if (!response.ok || await response.json() !== true) throw new Error('HTTP ' + response.status);
+        }).catch(error => console.warn('Could not save recently opened item', error));
+    },
+
+    load: async function () {
+        const requestId = ++this.requestId;
+        const section = document.getElementById('analytics-recent');
+        const list = document.getElementById('analytics-recent-list');
+        section.hidden = true;
+        list.replaceChildren();
+        await this.pending;
+        try {
+            const response = await fetch(OC.generateUrl('apps/analytics/recent'), {headers: OCA.Analytics.headers()});
+            if (!response.ok) return;
+            const items = await response.json();
+            if (requestId !== this.requestId) return;
+            for (const item of items) {
+                list.appendChild(this.buildItem(item));
+            }
+            section.hidden = list.childElementCount === 0;
+        } catch (error) {
+            console.warn('Could not load recently opened items', error);
+        }
+    },
+
+    buildItem: function ({item_type: type, id, name}) {
+        const labels = {
+            // TRANSLATORS: Noun, the type of an item on the overview.
+            report: t('analytics', 'Report'),
+            // TRANSLATORS: Noun, a dashboard containing multiple reports.
+            panorama: t('analytics', 'Panorama'),
+            // TRANSLATORS: Noun, the type of an item on the overview.
+            dataset: t('analytics', 'Dataset')
+        };
+        const row = document.importNode(document.getElementById('templateOverviewItem').content, true);
+        const link = row.querySelector('a');
+        link.href = OCA.Analytics.Navigation.getNavigationTuple(type, id)[0];
+        link.dataset.item_type = type;
+        link.dataset.id = id;
+        row.querySelector('.analytics-overview-name').textContent = name;
+        row.querySelector('.analytics-overview-type').textContent = labels[type];
+        link.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            const anchor = OCA.Analytics.Navigation.revealItem(type, id);
+            if (anchor) {
+                event.preventDefault();
+                anchor.click();
+            }
+        });
+        return row;
+    }
+};
+
 document.addEventListener('DOMContentLoaded', function () {
     OCA.Analytics.WhatsNew.whatsnew();
     const wizardState = OCA.Analytics.Core.getInitialState('wizard');
     if (wizardState !== '1' && wizardState !== 1) {
         OCA.Analytics.Wizard.showFirstStart();
-        OCA.Analytics.Wizard.demo();
+        OCA.Analytics.Wizard.demo({firstStart: true});
     }
 
     document.getElementById('wizardStart').addEventListener('click', OCA.Analytics.Wizard.showFirstStart);

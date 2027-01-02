@@ -15,6 +15,18 @@
     <div>
         <ul id="ulAnalytics" style="width: 100%;"></ul>
     </div>
+    <section id="analytics-recent" aria-labelledby="analytics-recent-heading" hidden>
+        <h3 id="analytics-recent-heading"><?php p($l->t('Recently opened')); ?></h3>
+        <ul id="analytics-recent-list"></ul>
+    </section>
+    <template id="templateOverviewItem">
+        <li>
+            <a class="analytics-overview-item">
+                <bdi dir="auto" class="analytics-overview-name"></bdi>
+                <small class="analytics-overview-type"></small>
+            </a>
+        </li>
+    </template>
     <br>
     <h3><?php p($l->t('Quickstart')); ?></h3>
     <div>
