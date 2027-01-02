@@ -767,7 +767,8 @@ class ReportService {
 	 * @return array
 	 */
 	public function search(string $searchString) {
-		return $this->ReportMapper->search($searchString);
+		$owned = $this->ReportMapper->search($searchString);
+		return $this->ShareService->includeSharedSearchResults(ShareService::SHARE_ITEM_TYPE_REPORT, $searchString, $owned);
 	}
 
 	/**

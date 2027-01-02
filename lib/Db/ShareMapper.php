@@ -111,6 +111,49 @@ class ShareMapper
 	}
 
 	/**
+	 * Fetch only matching names and picker metadata. ShareService checks each
+	 * recipient against the share type, including when a user and group share an ID.
+	 */
+	public function searchSharedItems(string $itemType, string $term, array $recipients): array
+	{
+		$table = match ($itemType) {
+			'report' => self::TABLE_NAME_REPORT,
+			'panorama' => self::TABLE_NAME_PANORAMA,
+		};
+		$sql = $this->db->getQueryBuilder();
+		$expr = $sql->expr();
+		$sql->select('item.id', 'item.name', 'item.type')
+			->selectAlias('s.type', 'shareType')
+			->selectAlias('s.uid_owner', 'shareUid_owner')
+			->from(self::TABLE_NAME, 's')
+			->innerJoin('s', $table, 'source', $expr->andX(
+				$expr->eq('source.id', 's.item_source'),
+				$expr->eq('source.user_id', 's.uid_initiator')
+			))
+			// A folder share includes its owner's immediate children, regardless of the folder name.
+			->innerJoin('source', $table, 'item', $expr->orX(
+				$expr->eq('item.id', 'source.id'),
+				$expr->andX(
+					$expr->eq('source.type', $sql->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
+					$expr->eq('item.parent', 'source.id'),
+					$expr->eq('item.user_id', 'source.user_id')
+				)
+			))
+			->where($expr->eq('s.item_type', $sql->createNamedParameter($itemType)))
+			->andWhere($expr->in('s.uid_owner', $sql->createNamedParameter($recipients, IQueryBuilder::PARAM_STR_ARRAY)))
+			->andWhere($expr->neq('item.type', $sql->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
+			->andWhere($expr->iLike('item.name', $sql->createNamedParameter('%' . $this->db->escapeLikeParameter($term) . '%')))
+			->orderBy('item.name', 'ASC');
+		if ($itemType === 'report') {
+			$sql->addSelect('item.visualization');
+		}
+		$statement = $sql->executeQuery();
+		$result = $statement->fetchAll();
+		$statement->closeCursor();
+		return $result;
+	}
+
+	/**
 	 * Create a new share
 	 * @param $item_type
 	 * @param $item_source

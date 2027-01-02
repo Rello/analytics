@@ -383,6 +383,7 @@ class PanoramaService {
 	 * @return array
 	 */
 	public function search(string $searchString) {
-		return $this->PanoramaMapper->search($searchString);
+		$owned = $this->PanoramaMapper->search($searchString);
+		return $this->ShareService->includeSharedSearchResults(ShareService::SHARE_ITEM_TYPE_PANORAMA, $searchString, $owned);
 	}
 }

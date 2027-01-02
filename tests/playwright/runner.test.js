@@ -45,7 +45,7 @@ test('each script and command belongs to exactly one scenario', () => {
   for (const {group} of scenarios) assert.ok(['local', 'connected', 'remote', 'manual', 'isolated'].includes(group));
   assert.deepEqual(scenarios.filter(s => s.group === 'manual').map(s => s.id),
     ['panorama_legacy_layout', 'setup_business_demo']);
-  assert.deepEqual(selectScenarios('isolated').map(s => s.id), ['57', '58']);
+  assert.deepEqual(selectScenarios('isolated').map(s => s.id), ['57', '58', '61']);
   assert.deepEqual(selectScenarios('full'), scenarios.filter(s => !['manual', 'isolated'].includes(s.group)));
   assert.deepEqual(selectScenarios('local').map(s => s.id), [
     '24', '34', '35', '36', '52', '53',

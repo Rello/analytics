@@ -148,20 +148,25 @@ class ShareService {
 		return password_verify($password, $sharePassword);
 	}
 
-	/**
-	 * get all shares for an item (report or panorama)
-	 *
-	 * @param $item_type
-	 * @return array|false
-	 * @throws Exception
-	 */
-	public function getSharedItems($item_type) {
-		if ($item_type === self::SHARE_ITEM_TYPE_PANORAMA) {
+	public function includeSharedSearchResults(string $itemType, string $term, array $owned): array {
+		$shared = $this->getRecipientSharesById($itemType, $term);
+		return array_values(array_column($owned, null, 'id') + $shared);
+	}
+
+	private function getRecipientSharesById(string $itemType, ?string $searchTerm = null): array {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return [];
+		}
+		$groupsOfUser = $this->groupManager->getUserGroups($user);
+		if ($searchTerm !== null) {
+			$recipients = array_merge([$user->getUID()], array_keys($groupsOfUser));
+			$sharedReports = $this->ShareMapper->searchSharedItems($itemType, $searchTerm, $recipients);
+		} elseif ($itemType === self::SHARE_ITEM_TYPE_PANORAMA) {
 			$sharedReports = $this->ShareMapper->getAllSharedPanoramas();
 		} else {
 			$sharedReports = $this->ShareMapper->getAllSharedReports();
 		}
-		$groupsOfUser = $this->groupManager->getUserGroups($this->userSession->getUser());
 		$reports = array();
 
 		foreach ($sharedReports as $sharedReport) {
@@ -171,30 +176,42 @@ class ShareService {
 				$this->logger->debug('Shareservice: is group share');
 				if (array_key_exists($sharedReport['shareUid_owner'], $groupsOfUser)) {
 					// was the report not yet added to the result?
-					if (!in_array($sharedReport["id"], array_column($reports, "id"))) {
+					if (!isset($reports[$sharedReport['id']])) {
 						unset($sharedReport['shareType']);
 						unset($sharedReport['shareUid_owner']);
 						$sharedReport['isShare'] = self::SHARE_TYPE_GROUP;
-						$reports[] = $sharedReport;
+						$reports[$sharedReport['id']] = $sharedReport;
 					}
 				}
 				// shared with a user directly?
 			} elseif ((int)$sharedReport['shareType'] === self::SHARE_TYPE_USER) {
 				// current user matching?
-				if ($this->userSession->getUser()->getUID() === $sharedReport['shareUid_owner']) {
+				if ($user->getUID() === $sharedReport['shareUid_owner']) {
 					// was the report not yet added to the result?
 					$this->logger->debug('Shareservice: Share belongs to current user');
-					if (!in_array($sharedReport["id"], array_column($reports, "id"))) {
+					if (!isset($reports[$sharedReport['id']])) {
 						$this->logger->debug('Shareservice: Share added to output');
 						unset($sharedReport['shareType']);
 						unset($sharedReport['shareUid_owner']);
 						$sharedReport['isShare'] = self::SHARE_TYPE_USER;
-						$reports[] = $sharedReport;
+						$reports[$sharedReport['id']] = $sharedReport;
 					}
 				}
 			}
 		}
 
+		return $reports;
+	}
+
+	/**
+	 * get all shares for an item (report or panorama)
+	 *
+	 * @param $item_type
+	 * @return array
+	 * @throws Exception
+	 */
+	public function getSharedItems($item_type) {
+		$reports = array_values($this->getRecipientSharesById($item_type));
 		if ($item_type === self::SHARE_ITEM_TYPE_PANORAMA) {
 			foreach ($reports as $report) {
 				if ((int)$report['type'] === PanoramaService::REPORT_TYPE_GROUP) {

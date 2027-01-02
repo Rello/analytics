@@ -95,7 +95,9 @@ This scenario changes settings for all users. The wrapper ignores the configured
 server and credentials, starts a disposable SQLite instance on a random loopback
 port and removes it on exit. The isolated group is excluded from normal suites.
 Run `./tests/run-playwright.sh 58` to check admin-only usage totals and dataset
-details on a disposable instance, or `./tests/run-playwright.sh isolated` for both.
+details on a disposable instance.
+Run `./tests/run-playwright.sh 61` for shared reports and panoramas in Nextcloud search and Smart Picker.
+Use `./tests/run-playwright.sh isolated` for all isolated scenarios.
 
 ### Isolation and results
 
