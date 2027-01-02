@@ -11,6 +11,37 @@ const {cleanupFixtures, createGroupFixture, createReportFixture, fixtureApi, tra
 const config = buildScenarioConfig('60');
 assert.equal(config.baseUrl, process.env.ANALYTICS_ISOLATED_URL, 'Use ./tests/run-playwright.sh 60 with a disposable server');
 
+async function saveBeforeOverview(page, reportId) {
+    const report = 'report/' + reportId;
+    const url = config.baseUrl + report + '/options';
+    const before = await fixtureApi(page, report);
+    await page.locator('#tableContainer thead th').last().click();
+    await page.locator('#saveIcon').waitFor();
+    await page.locator('#overviewButton').click();
+    const save = page.locator('#analyticsDialogBtnGo');
+
+    // A rejected write must leave the edited report open for retry.
+    await page.route(url, route => route.fulfill({status: 409, json: {error: 'Save rejected'}}), {times: 1});
+    await save.click();
+    await page.getByText('Save rejected', {exact: true}).first().waitFor();
+    assert.ok(await save.isEnabled());
+    assert.ok(await page.locator('#analytics-content-report').isVisible());
+    assert.ok(await page.evaluate(() => OCA.Analytics.unsavedChanges));
+    assert.deepEqual(await fixtureApi(page, report), before);
+
+    const [response] = await Promise.all([
+        page.waitForResponse(url),
+        save.click(),
+    ]);
+    assert.equal(await response.json(), true);
+    await waitForIdle(page);
+    assert.ok(await page.locator('#overviewSearch').isVisible());
+    assert.equal(await page.evaluate(() => OCA.Analytics.unsavedChanges), false);
+    const after = await fixtureApi(page, report);
+    assert.deepEqual(JSON.parse(after.tableoptions).order, [[2, 'asc']]);
+    assert.equal(after.dataset, before.dataset);
+}
+
 (async () => {
     const browser = await launchBrowser();
     const page = await browser.newPage({viewport: config.viewport});
@@ -21,6 +52,7 @@ assert.equal(config.baseUrl, process.env.ANALYTICS_ISOLATED_URL, 'Use ./tests/ru
         await ensureAnalyticsLoaded(page, config);
         await createGroupFixture(page, 'Quarterly folder');
         const {reportId, datasetId} = await createReportFixture(page, 'Quarterly sales', {seed: true});
+        await saveBeforeOverview(page, reportId);
         const panorama = await trackFixture(page, 'panorama', await fixtureApi(page, 'panorama', 'POST', {type: 1, parent: 0}));
         await fixtureApi(page, 'panorama/' + panorama, 'PUT', {
             name: 'Quarterly highlights', type: 1, parent: 0, filters: [],
@@ -95,7 +127,7 @@ assert.equal(config.baseUrl, process.env.ANALYTICS_ISOLATED_URL, 'Use ./tests/ru
         await waitForIdle(page);
         await capture('mobile');
         await assertNoPageErrors(page);
-        console.log('PASS: overview search, keyboard navigation, Quickstart persistence and mobile creation');
+        console.log('PASS: save before leaving, overview search, keyboard navigation, Quickstart persistence and mobile creation');
     } catch (error) {
         await capture('failure');
         throw error;

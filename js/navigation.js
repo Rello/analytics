@@ -582,23 +582,37 @@ OCA.Analytics.Navigation = {
             OCA.Analytics.Notification.confirm(
                 t('analytics', 'Leaving this report?'),
                 t('analytics', 'You have unsaved changes. If you leave now, your changes will be lost.'),
-                function () {
-                    OCA.Analytics.Filter.handleSaveButton();
+                async function () {
+                    OCA.Analytics.Sidebar.Backend.setButtonBusy(saveBtn, true);
+                    cancelBtn.disabled = true;
+                    const saved = await OCA.Analytics.Filter.handleSaveButton({reload: false});
+                    if (!saveBtn.isConnected) return;
+                    if (saved === false) {
+                        OCA.Analytics.Sidebar.Backend.setButtonBusy(saveBtn, false);
+                        cancelBtn.disabled = false;
+                        saveBtn.focus();
+                        return;
+                    }
                     OCA.Analytics.Notification.dialogClose();
                     callback();
                 }
             );
 
-            document.getElementById('analyticsDialogBtnGo').innerText = t('analytics', 'Save');
+            const saveBtn = document.getElementById('analyticsDialogBtnGo');
+            saveBtn.innerText = t('analytics', 'Save');
             const cancelBtn = document.getElementById('analyticsDialogBtnCancel');
             cancelBtn.innerText = t('analytics', 'Discard');
-            cancelBtn.addEventListener('click', callback, {once: true});
+            cancelBtn.addEventListener('click', () => {
+                OCA.Analytics.unsavedChanges = false;
+                callback();
+            }, {once: true});
         } else {
             callback();
         }
     },
 
     showOverview: function () {
+        OCA.Analytics.Report.Backend.startRefreshTimer(0);
         OCA.Analytics.Dashboard.init();
         OCA.Analytics.Recent.load();
     },

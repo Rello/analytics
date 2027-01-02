@@ -35,9 +35,7 @@ document.addEventListener('DOMContentLoaded', function () {
         OCA.Analytics.Report.favoriteUpdate(id, isFavorite);
     });
 
-    OCA.Analytics.registerHandler('saveIcon', 'report', function () {
-        OCA.Analytics.Filter.Backend.saveReport();
-    });
+    OCA.Analytics.registerHandler('saveIcon', 'report', OCA.Analytics.Filter.Backend.saveReport);
 
 })
 

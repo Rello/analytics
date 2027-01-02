@@ -164,7 +164,7 @@ Object.assign(OCA.Analytics.Core = {
         OCA.Analytics.Panorama.reportOptionsEventlisteners();
         OCA.Analytics.Overview.init();
         document.getElementById('fullscreenToggle').addEventListener('click', OCA.Analytics.Visualization.toggleFullscreen);
-        document.getElementById('saveIcon').addEventListener('click', OCA.Analytics.Filter.handleSaveButton);
+        document.getElementById('saveIcon').addEventListener('click', () => OCA.Analytics.Filter.handleSaveButton());
 
         document.getElementById('optionsMenuIcon').addEventListener('click', OCA.Analytics.Core.toggleOptionsMenu);
         document.getElementById('mobileNavigationToggle')?.addEventListener('click', OCA.Analytics.Navigation.toggleMobileNavigation);

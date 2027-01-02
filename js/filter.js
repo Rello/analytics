@@ -1202,12 +1202,10 @@ OCA.Analytics.Filter = {
         }
     },
 
-    handleSaveButton: function (evt) {
+    handleSaveButton: function (options) {
         const type = OCA.Analytics.currentContentType;
         const handler = OCA.Analytics.handlers['saveIcon']?.[type];
-        if (handler) {
-            handler(evt);
-        }
+        return handler?.(options);
     },
 
     /**
@@ -3573,8 +3571,10 @@ OCA.Analytics.Filter.Backend = {
     /**
      * Persist all current filter and option settings for the report.
      */
-    saveReport: async function () {
-        const reportId = parseInt(OCA.Analytics.currentReportData.options.id);
+    saveReport: async function ({reload = true} = {}) {
+        const options = OCA.Analytics.currentReportData.options;
+        const reportId = parseInt(options.id);
+        const stillOpen = () => OCA.Analytics.currentContentType === 'report' && OCA.Analytics.currentReportData.options === options;
         OCA.Analytics.unsavedChanges = false;
 
         if (typeof (OCA.Analytics.currentReportData.options.filteroptions) === 'undefined') {
@@ -3666,11 +3666,22 @@ OCA.Analytics.Filter.Backend = {
                 ));
             }
 
-            await response.json();
-            delete OCA.Analytics.currentReportData.options;
-            OCA.Analytics.Report.Backend.getData();
+            if (await response.json() !== true) {
+                throw new Error(t('analytics', 'Request could not be processed'));
+            }
+
+            // A toolbar save can also finish after the user has left the report.
+            if (!stillOpen()) return true;
+            if (reload) {
+                delete OCA.Analytics.currentReportData.options;
+                OCA.Analytics.Report.Backend.getData();
+            } else {
+                OCA.Analytics.Filter.toggleSaveButtonDisplay();
+            }
+            return true;
         } catch (error) {
-            OCA.Analytics.Filter.Backend.handleRequestFailure(error, {restoreUnsavedChanges: true});
+            OCA.Analytics.Filter.Backend.handleRequestFailure(error, {restoreUnsavedChanges: stillOpen()});
+            return false;
         }
     },
 

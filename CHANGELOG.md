@@ -18,6 +18,7 @@
 - Update PhpSpreadsheet to 5.13.0 for spreadsheet import and formula fixes.
 
 ### Fixed
+- Wait for report changes to save before opening Overview or another item, and keep the report open if saving fails.
 - Keep each data load’s “Delete data before load” setting separate when switching loads or editing a schedule.
 - Run the originally selected data load after saving its column mapping and stop if the save fails.
 - Reject Panorama page updates through the OCS API that would leave filters pointing to removed reports.
