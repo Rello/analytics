@@ -173,8 +173,8 @@ class DataloadServiceTest extends TestCase {
 				DatasourceController::DATASET_TYPE_LOCAL_JSON,
 				$this->callback(function ($metadata) {
 					$option = json_decode($metadata['link'], true);
-					$this->assertSame('/flow/import.json', $option['link']);
-					$this->assertSame('/flow/import.json', $option['file']);
+					$this->assertSame('/flow/R&amp;D/import.json', $option['link']);
+					$this->assertSame('/flow/R&D/import.json', $option['file']);
 					$this->assertSame('items/{name,value}', $option['path']);
 					return true;
 				}),
@@ -199,7 +199,7 @@ class DataloadServiceTest extends TestCase {
 			]);
 
 		$service = $this->createService($datasourceController, $dataloadMapper);
-		$result = $service->getDataFromDatasource(42, '/flow/import.json');
+		$result = $service->getDataFromDatasource(42, '/flow/R&D/import.json');
 
 		$this->assertSame(11, $result['datasetId']);
 		$this->assertSame(0, $result['error']);
@@ -320,6 +320,54 @@ class DataloadServiceTest extends TestCase {
 
 		$this->assertSame(1, $result['error']);
 		$this->assertSame('Internal URL is not allowed by server configuration', $result['message']);
+	}
+
+	public function testOutdatedConfirmationCannotRunAReplacement(): void {
+		$append = ['dataset' => 11, 'datasource' => 1, 'user_id' => 'u1', 'option' => '{"delete":"false"}'];
+		$replace = array_replace($append, ['option' => '{"delete":"true"}']);
+		$jobs = $this->createMock(DataloadMapper::class);
+		// First a stale tab, then a change while the provider reads its data.
+		$jobs->expects($this->exactly(3))->method('readOwnById')->with(42)->willReturn($replace, $append, $replace);
+		$jobs->expects($this->never())->method('beginTransaction');
+		$source = $this->createMock(DatasourceController::class);
+		$source->expects($this->once())->method('read')->willReturn(['error' => 0, 'data' => [['A', 1]]]);
+		$storage = $this->createMock(StorageService::class);
+		$storage->expects($this->never())->method('delete');
+		$storage->expects($this->never())->method('update');
+		$service = $this->createService($source, $jobs, storageService: $storage);
+		foreach (['before confirmation', 'during provider request'] as $case) {
+			$result = $service->execute(42, revision: $service->revision($append));
+			$this->assertSame(1, $result['error'], $case);
+			$this->assertSame(0, $result['delete']);
+			$this->assertStringContainsString('changed', $result['message']);
+		}
+	}
+
+	public function testScheduledLoadStopsWhenSourceChangesDuringRead(): void {
+		$job = ['dataset' => 11, 'datasource' => 1, 'user_id' => 'u1', 'option' => '{"delete":"false"}'];
+		$jobs = $this->createMock(DataloadMapper::class);
+		$jobs->expects($this->exactly(2))->method('getDataloadById')->with(42)
+			->willReturn($job, array_replace($job, ['option' => '{"delete":"true"}']));
+		$jobs->expects($this->never())->method('beginTransaction');
+		$source = $this->createMock(DatasourceController::class);
+		$source->expects($this->once())->method('read')->willReturn(['error' => 0, 'data' => [['A', 1]]]);
+		$result = $this->createService($source, $jobs)->execute(42, null, false);
+		$this->assertSame(1, $result['error']);
+		$this->assertSame(0, $result['delete']);
+		$this->assertStringContainsString('changed', $result['message']);
+	}
+
+	public function testMalformedSourceRowsCannotEmptyAFlexibleDataset(): void {
+		$jobs = $this->createMock(DataloadMapper::class);
+		$jobs->method('readOwnById')->willReturn(['dataset' => 11, 'datasource' => 1, 'user_id' => 'u1', 'option' => '{"delete":"true"}']);
+		$datasets = $this->createMock(DatasetService::class);
+		$datasets->method('read')->willReturn(['storageMode' => 'flexible_shared', 'schemaVersion' => 1]);
+		$source = $this->createMock(DatasourceController::class);
+		$source->method('read')->willReturn(['error' => 0, 'header' => ['A'], 'data' => null]);
+		$result = $this->createService($source, $jobs, $datasets)->execute(42);
+		$this->assertSame(1, $result['error']);
+		$this->assertSame(0, $result['delete']);
+		$this->assertSame('Invalid data source result', $result['message']);
 	}
 
 	public function testExecuteNormalizesTwoColumnRowsForStorage(): void {
@@ -447,7 +495,9 @@ class DataloadServiceTest extends TestCase {
 		$facts = $this->createMock(StorageMapper::class);
 		$facts->method('getRecordCount')->willReturn(['count' => 1]);
 		$facts->method('delete')->with(11, '*', '*', 'u1')->willReturnCallback(static function (int $dataset) use ($db) {
-			return $db->prepare('DELETE FROM facts WHERE dataset = ?')->execute([$dataset]);
+			$statement = $db->prepare('DELETE FROM facts WHERE dataset = ?');
+			$statement->execute([$dataset]);
+			return $statement->rowCount();
 		});
 		$facts->method('create')->willReturnCallback(static function ($dataset, $label, $dimension, $value) use ($db) {
 			$db->prepare('INSERT INTO facts VALUES (?, ?, ?)')->execute([$dataset, $label, $value]);
@@ -475,7 +525,8 @@ class DataloadServiceTest extends TestCase {
 		$storage = new StorageService(new NullLogger(), $facts, $resolver, $this->createMock(FlexibleStorageService::class), $thresholds, $variables, $reports);
 		$datasets = $this->createMock(DatasetService::class);
 		$written = array_diff_key($expected, ['old' => true]);
-		$datasets->expects($written ? $this->once() : $this->never())->method('provider')->with(11);
+		$deleted = (int)!isset($expected['old']);
+		$datasets->expects($written || $deleted ? $this->once() : $this->never())->method('provider')->with(11);
 		$service = $this->createService($source, $jobs, $datasets, $reports, $storage);
 
 		$result = $service->execute(42);
@@ -485,6 +536,7 @@ class DataloadServiceTest extends TestCase {
 		$this->assertSame($expected, $db->query('SELECT label, value FROM facts WHERE dataset = 11 ORDER BY label')->fetchAll(\PDO::FETCH_KEY_PAIR));
 		$this->assertSame(['other' => 7], $db->query('SELECT label, value FROM facts WHERE dataset = 12')->fetchAll(\PDO::FETCH_KEY_PAIR));
 		$this->assertSame(count($written), $result['insert']);
+		$this->assertSame($deleted, $result['delete']);
 		$this->assertSame(0, $result['update']);
 		$this->assertSame($errors, $result['error']);
 		$this->assertSame($message, $result['message'] ?? null);

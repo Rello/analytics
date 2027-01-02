@@ -155,7 +155,7 @@ class ApiDataControllerTest extends TestCase {
 		$clock = $this->createMock(ITimeFactory::class);
 		$clock->method('now')->willReturn(new \DateTimeImmutable('2026-09-15 13:47:23'));
 		$variableService = new VariableService(new NullLogger(), $this->createMock(DatasetMapper::class),
-			$this->createMock(IDateTimeFormatter::class), $clock);
+			$this->createMock(IDateTimeFormatter::class), $clock, $this->createMock(\OCA\Analytics\Db\FlexibleStorageMapper::class));
 		$storageService = $this->createMock(StorageService::class);
 		$storageService->expects($this->once())
 			->method('deleteWithFilter')

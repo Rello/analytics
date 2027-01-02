@@ -105,7 +105,7 @@ class ReportMapper
      * @return int
      * @throws Exception
      */
-    public function create($name, $subheader, $parent, $type, $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value)
+    public function create($name, $subheader, $parent, $type, $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value, array $options = [])
     {
         $sql = $this->db->getQueryBuilder();
         $sql->insert(self::TABLE_NAME)
@@ -126,6 +126,10 @@ class ReportMapper
                 'value' => $sql->createNamedParameter($value),
                 'chart' => $sql->createNamedParameter($chart),
                 'visualization' => $sql->createNamedParameter($visualization),
+                'chartoptions' => $sql->createNamedParameter($options['chartoptions'] ?? null),
+                'dataoptions' => $sql->createNamedParameter($options['dataoptions'] ?? null),
+                'filteroptions' => $sql->createNamedParameter($options['filteroptions'] ?? null),
+                'tableoptions' => $sql->createNamedParameter($options['tableoptions'] ?? null),
                 'version' => $sql->createNamedParameter(random_int(self::INITIAL_VERSION_MIN, self::INITIAL_VERSION_MAX)),
             ]);
         $sql->executeStatement();
@@ -256,8 +260,8 @@ class ReportMapper
         if ($visualization !== null && in_array($visualization, ['chart', 'table', 'ct'], true)) {
             $sql->set('visualization', $sql->createNamedParameter($visualization));
         }
-        $sql->executeStatement();
-        return true;
+        // Every matching report increments its version, even for identical options.
+        return $sql->executeStatement() === 1;
     }
 
     /**

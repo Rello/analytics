@@ -5,6 +5,8 @@
  */
 
 \OCP\Util::addStyle('analytics', 'admin');
+\OCP\Util::addStyle('analytics', 'datasourceIcons');
+\OCP\Util::addScript('analytics', 'datasourceIcons');
 \OCP\Util::addScript('analytics', 'admin-usage');
 ?>
 <div class="section analyticsAdminSection" id="analytics-admin-usage">

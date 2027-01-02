@@ -47,7 +47,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const body = overview.querySelector('tbody');
             for (const source of data.sources) {
                 const name = source.name ?? t('analytics', 'Unknown source #{id}', {id: source.id});
-                addRow(body, [name, source.live, source.imports, source.scheduled]);
+                const row = addRow(body, [name, source.live, source.imports, source.scheduled]);
+                row.cells[0].prepend(OCA.Analytics.Datasource.createIcon(source));
             }
             overview.querySelector('#analytics-usage-sources').hidden = !data.sources.length;
             overview.querySelector('.analyticsAdminTable').hidden = !data.sources.length;

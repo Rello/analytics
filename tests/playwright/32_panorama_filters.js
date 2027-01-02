@@ -183,7 +183,12 @@ async function assertLatestFilterWins(page, variableId, reportId) {
         await page.keyboard.press('Enter');
         assert.equal(await variable.locator('.panoramaFilterSummary').getAttribute('aria-expanded'), 'true');
         assert.equal(await variable.locator('.panoramaFilterSettings input').first().isDisabled(), true);
+        const defaultPicker = variable.locator('.analyticsVariableToggle');
+        assert.equal(await defaultPicker.isDisabled(), true);
         await variable.locator('input[type=checkbox]').first().check();
+        await defaultPicker.click();
+        await variable.getByText('%last2months%', {exact: true}).click();
+        assert.equal(await variable.getByLabel('Default value', {exact: true}).inputValue(), '%last2months%');
         assert.equal(await variable.locator('.panoramaFilterSettings input').first().isDisabled(), false);
         assert.ok(await variable.locator('.panoramaFilterMappingRow').count() > 0);
         const showInHeader = variable.getByLabel('Show in panorama header', {exact: true});

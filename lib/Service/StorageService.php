@@ -249,7 +249,7 @@ class StorageService {
 	 * @param $dimension1
 	 * @param $dimension2
 	 * @param string|null $user_id
-	 * @return bool
+	 * @return int Number of deleted rows
 	 */
 	public function delete(int $datasetId, $dimension1, $dimension2, ?string $user_id = null) {
 		$this->requireLegacy($datasetId);

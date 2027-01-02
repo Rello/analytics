@@ -32,7 +32,6 @@ const config = buildScenarioConfig('39');
         uploaded = await uploadFileFixture(page, name, JSON.stringify(fixture), 'application/json');
         await page.locator('#newReportButton').click();
         await page.locator('#newMenuReport').click();
-        await page.locator('#wizardNewTemplateOwnReport').click();
         await page.locator('#wizardNext').click();
         await page.locator('#wizardNewTypeRealtime').click();
         await page.locator('#wizardNewDatasource').selectOption({label: 'Nextcloud Files: JSON'});

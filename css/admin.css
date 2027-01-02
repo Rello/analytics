@@ -55,6 +55,10 @@
     mask-image: url('../img/chartBar.svg');
 }
 
+.analyticsAdminSection .analyticsDatasourceIcon {
+    margin-inline-end: 8px;
+}
+
 #analytics-usage-overview {
     container-type: inline-size;
 }

@@ -839,6 +839,7 @@ OCA.Analytics.Filter = {
             const valueInput = row.querySelector('.filterDialogValue');
             valueInput.id = rowIndex === 0 ? 'filterDialogValue' : `filterDialogValue${rowIndex}`;
             valueInput.value = value;
+            OCA.Analytics.Variables.filter(valueInput);
             valueInput.addEventListener('click', context
                 ? event => OCA.Analytics.Report.showDropDownList(event, context.valuesFor(dimSelect.value))
                 : OCA.Analytics.Report.showDropDownList);
@@ -1202,10 +1203,22 @@ OCA.Analytics.Filter = {
         }
     },
 
-    handleSaveButton: function (options) {
+    pendingSave: null,
+
+    handleSaveButton: function ({reload = true} = {}) {
+        if (this.pendingSave) return this.pendingSave.result;
         const type = OCA.Analytics.currentContentType;
         const handler = OCA.Analytics.handlers['saveIcon']?.[type];
-        return handler?.(options);
+        if (!handler) return false;
+        const save = {reload};
+        this.pendingSave = save;
+        save.result = handler(save).catch(error => {
+            OCA.Analytics.Filter.Backend.handleRequestFailure(error, {restoreUnsavedChanges: true});
+            return false;
+        }).finally(() => {
+            this.pendingSave = null;
+        });
+        return save.result;
     },
 
     /**
@@ -3005,7 +3018,7 @@ OCA.Analytics.Filter = {
                 document.getElementById('thresholdValue').addEventListener('click', OCA.Analytics.Report.showDropDownList);
                 document.getElementById('thresholdCreateButton').addEventListener('click', OCA.Analytics.Threshold.handleThresholdCreateButton);
                 document.getElementById('thresholdCreateNewButton').addEventListener('click', OCA.Analytics.Threshold.handleThresholdCreateNewButton);
-                document.getElementById('thresholdHint').addEventListener('click', OCA.Analytics.Threshold.handleThresholdHint);
+                OCA.Analytics.Variables.threshold(document.getElementById('thresholdValue'));
 
                 if (parseInt(data.type) !== OCA.Analytics.TYPE_INTERNAL_DB) {
                     document.getElementById('thresholdSeverity').remove(0);
@@ -3571,7 +3584,7 @@ OCA.Analytics.Filter.Backend = {
     /**
      * Persist all current filter and option settings for the report.
      */
-    saveReport: async function ({reload = true} = {}) {
+    saveReport: async function (save = {reload: true}) {
         const options = OCA.Analytics.currentReportData.options;
         const reportId = parseInt(options.id);
         const stillOpen = () => OCA.Analytics.currentContentType === 'report' && OCA.Analytics.currentReportData.options === options;
@@ -3670,9 +3683,9 @@ OCA.Analytics.Filter.Backend = {
                 throw new Error(t('analytics', 'Request could not be processed'));
             }
 
-            // A toolbar save can also finish after the user has left the report.
-            if (!stillOpen()) return true;
-            if (reload) {
+            // Preserve any changes made while the toolbar save was in flight.
+            if (!stillOpen() || OCA.Analytics.unsavedChanges) return true;
+            if (save.reload) {
                 delete OCA.Analytics.currentReportData.options;
                 OCA.Analytics.Report.Backend.getData();
             } else {
@@ -3718,7 +3731,9 @@ OCA.Analytics.Filter.Backend = {
 
             await response.json();
             OCA.Analytics.Notification.notification('success', t('analytics', 'Saved'));
-            OCA.Analytics.Report.Backend.startRefreshTimer(refresh);
+            if (OCA.Analytics.currentContentType === 'report' && Number(OCA.Analytics.currentReportData.options?.id) === datasetId) {
+                OCA.Analytics.Report.Backend.startRefreshTimer(refresh);
+            }
         } catch (error) {
             OCA.Analytics.Filter.Backend.handleRequestFailure(error);
         }

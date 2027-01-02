@@ -25,12 +25,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     OCA.Analytics.registerHandler('favoriteUpdate', 'panorama', function (id, isFavorite) {
-        OCA.Analytics.Panorama.Dashboard.favoriteUpdate(id, isFavorite);
+        OCA.Analytics.Navigation.saveFavorite('panoramaFavorite', id, isFavorite);
     });
 
-    OCA.Analytics.registerHandler('saveIcon', 'panorama', function () {
-        OCA.Analytics.Panorama.Backend.savePanorama();
-    });
+    OCA.Analytics.registerHandler('saveIcon', 'panorama', OCA.Analytics.Panorama.Backend.savePanorama);
 })
 
 OCA = OCA || {};
@@ -141,70 +139,7 @@ Object.assign(OCA.Analytics.Panorama = {
     },
 
     getDefaultChartOptions: function () {
-        return {
-            devicePixelRatio: 2,
-            bezierCurve: false, //remove curves from your plot
-            scaleShowLabels: false, //remove labels
-            pointDot: false, //remove the points markers
-            scaleShowGridLines: false, //set to false to remove the grids background
-            maintainAspectRatio: false,
-            responsive: true,
-            scales: {
-                'primary': {
-                    stacked: false,
-                    position: 'left',
-                    display: true,
-                    grid: {
-                        display: false,
-                    },
-                },
-                'secondary': {
-                    stacked: false,
-                    position: 'right',
-                    display: false,
-                    grid: {
-                        display: false,
-                    },
-                },
-                'x': {
-                    type: 'category',
-                    distribution: 'linear',
-                    grid: {
-                        display: false
-                    },
-                    display: true,
-                },
-            },
-            animation: {
-                duration: 0 // general animation time
-            },
-            interaction: {
-                mode: 'x',
-                intersect: false,
-            },
-            plugins: {
-                legend: {
-                    display: true,
-                },
-                tooltip: OCA.Analytics.Visualization.getSharedTooltipOptions(),
-                datalabels: {
-                    display: false,
-                    formatter: (value, ctx) => {
-                        let sum = 0;
-                        let dataArr = ctx.chart.data.datasets[0].data;
-                        dataArr.map(data => {
-                            sum += data;
-                        });
-                        value = (value * 100 / sum).toFixed(0);
-                        if (value > 5) {
-                            return value + "%";
-                        } else {
-                            return '';
-                        }
-                    },
-                }
-            },
-        };
+        return OCA.Analytics.Visualization.defaultChartOptions({compact: true});
     },
 
     /**
@@ -317,7 +252,6 @@ Object.assign(OCA.Analytics.Panorama = {
         }
 
         OCA.Analytics.Sidebar.close();
-        OCA.Analytics.Report.Backend.startRefreshTimer(0);
         OCA.Analytics.Visualization.hideElement('addFilterIcon');
         OCA.Analytics.Visualization.hideElement('filterVisualisation');
         OCA.Analytics.Visualization.showContentByType('loading');
@@ -354,14 +288,19 @@ Object.assign(OCA.Analytics.Panorama = {
         OCA.Analytics.Panorama.updateNavButtons();
     },
 
+    clearPages: function () {
+        OCA.Analytics.PanoramaFilters.stop();
+        const pages = document.getElementById('panoramaPages');
+        pages.querySelectorAll('canvas, table[id^="myWidget"]').forEach(OCA.Analytics.PanoramaFilters.destroyWidget);
+        pages.replaceChildren();
+    },
+
     // get the panorama and loop all widgets
     getPanorama: function (targetPage) {
         OCA.Analytics.PanoramaFilters.ensureState();
-        OCA.Analytics.PanoramaFilters.stop();
+        OCA.Analytics.Panorama.clearPages();
         OCA.Analytics.PanoramaFilters.state.errors.clear();
         OCA.Analytics.PanoramaFilters.updateButtons();
-        // Reset existing pages
-        document.getElementById('panoramaPages').innerHTML = '';
 
         OCA.Analytics.Panorama.updateOptionsMenuContent();
 
@@ -436,12 +375,7 @@ Object.assign(OCA.Analytics.Panorama = {
     },
 
     buildWidget: function (itemId) {
-        // cleanup old charts
-        let canvasElement = document.getElementById('myWidget' + itemId);
-        // Destroy the chart instance associated with each canvas
-        if (canvasElement && canvasElement.chart) {
-            canvasElement.chart.destroy();
-        }
+        OCA.Analytics.PanoramaFilters.destroyWidget(document.getElementById('myWidget' + itemId));
 
         //let reportId = widget.dataset.chart;
         let pageId = itemId.split('-')[0];
@@ -1566,46 +1500,6 @@ Object.assign(OCA.Analytics.Panorama.Backend = {
             });
     },
 
-    update: function () {
-        OCA.Analytics.PanoramaFilters.pruneRemovedReports();
-        // clean up possible html data within the headers
-        let requestUrl = OC.generateUrl('apps/analytics/panorama/') + OCA.Analytics.currentPanorama.id;
-        fetch(requestUrl, {
-            method: 'PUT',
-            headers: OCA.Analytics.headers(),
-            body: JSON.stringify(OCA.Analytics.currentPanorama)
-        })
-            .then(response => { if (!response.ok) throw new Error(); return response.json(); })
-            .then(data => {
-                if (data !== true) throw new Error();
-                const id = OCA.Analytics.currentPanorama.id;
-                const name = OCA.Analytics.currentPanorama.name;
-
-                const anchor = document.querySelector('#navigationDatasets a[data-id="' + id + '"][data-item_type="panorama"]');
-                if (anchor) {
-                    anchor.dataset.name = name;
-                    if (anchor.firstChild) {
-                        anchor.firstChild.textContent = name;
-                    } else {
-                        anchor.textContent = name;
-                    }
-                }
-
-                let story = OCA.Analytics.stories.find(p => parseInt(p.id) === parseInt(id));
-                if (story) {
-                    story.name = name;
-                    story.pages = OCA.Analytics.currentPanorama.pages;
-                    story.filters = structuredClone(OCA.Analytics.currentPanorama.filters || []);
-                }
-
-                anchor?.click();
-            }).catch(() => {
-                OCA.Analytics.unsavedChanges = true;
-                OCA.Analytics.Filter.toggleSaveButtonDisplay();
-                OCA.Analytics.Notification.notification('error', t('analytics', 'Could not save panorama. Check the filter mappings and try again.'));
-            });
-    },
-
     delete: function (id) {
         let requestUrl = OC.generateUrl('apps/analytics/panorama/') + id;
         fetch(requestUrl, {
@@ -1651,74 +1545,45 @@ Object.assign(OCA.Analytics.Panorama.Backend = {
             })
     },
 
-    savePanorama: function () {
-        OCA.Analytics.unsavedChanges = false;
-        OCA.Analytics.currentPanorama.name = document.getElementById('panoramaHeader').innerText;
-
-        OCA.Analytics.Panorama.removeEditOverlays();
-        OCA.Analytics.Panorama.removeEditableTextBoxes();
-        OCA.Analytics.Panorama.removeLayoutSelctor();
-
-        // get the subheaders and store them to the panorama
-        document.querySelectorAll('.panoramaSubHeader').forEach((item) => {
-            let page = item.id.split('-')[1];
-            item.innerText = item.textContent;
-            OCA.Analytics.currentPanorama.pages[page].name = item.textContent;
+    savePanorama: async function (save = {reload: true}) {
+        OCA.Analytics.PanoramaFilters.pruneRemovedReports();
+        const current = OCA.Analytics.currentPanorama;
+        const snapshot = structuredClone(current);
+        snapshot.name = document.getElementById('panoramaHeader').innerText;
+        document.querySelectorAll('.panoramaSubHeader').forEach(item => {
+            snapshot.pages[item.id.split('-')[1]].name = item.textContent;
         });
-        OCA.Analytics.Panorama.Backend.update();
 
-        OCA.Analytics.Filter.toggleSaveButtonDisplay();
-        OCA.Analytics.Panorama.updateNavButtons();
+        OCA.Analytics.unsavedChanges = false;
+        try {
+            const response = await fetch(OC.generateUrl('apps/analytics/panorama/') + snapshot.id, {
+                method: 'PUT',
+                headers: OCA.Analytics.headers(),
+                body: JSON.stringify(snapshot),
+            });
+            if (!response.ok || await response.json() !== true) throw new Error();
+        } catch {
+            OCA.Analytics.unsavedChanges = true;
+            OCA.Analytics.Filter.toggleSaveButtonDisplay();
+            OCA.Analytics.Notification.notification('error', t('analytics', 'Could not save panorama. Check the filter mappings and try again.'));
+            return false;
+        }
+
+        // Keep the persisted snapshot separate from edits made while saving.
+        const story = OCA.Analytics.stories.find(item => Number(item.id) === Number(snapshot.id));
+        if (story) Object.assign(story, {pages: snapshot.pages, filters: snapshot.filters});
+        OCA.Analytics.Navigation.updateItemName('panorama', snapshot.id, snapshot.name);
+        if (OCA.Analytics.currentPanorama !== current || OCA.Analytics.unsavedChanges) return true;
+        OCA.Analytics.editMode = false;
+        OCA.Analytics.Panorama.removeEditableTextBoxes();
+        OCA.Analytics.Panorama.removeEditOverlays();
         OCA.Analytics.Panorama.hideOptionMenu();
+        if (save.reload) {
+            OCA.Analytics.currentPanorama = structuredClone(snapshot);
+            OCA.Analytics.PanoramaFilters.reset();
+            OCA.Analytics.Panorama.getPanorama();
+        }
+        return true;
     },
 
-});
-
-OCA.Analytics.Panorama.Dashboard = OCA.Analytics.Panorama.Dashboard || {};
-Object.assign(OCA.Analytics.Panorama.Dashboard = {
-    init: function () {
-        OCA.Analytics.Panorama.Dashboard.getFavorites();
-    },
-
-    getFavorites: function () {
-        const url = OC.generateUrl('apps/analytics/panoramaFavorites', true);
-
-        let xhr = new XMLHttpRequest();
-        xhr.open('GET', url);
-        xhr.setRequestHeader('requesttoken', OC.requestToken);
-        xhr.setRequestHeader('OCS-APIREQUEST', 'true');
-        xhr.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-
-        xhr.onreadystatechange = function () {
-            if (xhr.readyState === 4) {
-                if (xhr.response !== '[]') {
-                    for (let panorama of JSON.parse(xhr.response)) {
-                        let story = OCA.Analytics.stories.find(x => parseInt(x.id) === parseInt(panorama));
-
-                        let li = '<li id="analyticsWidgetItem-panorama-' + panorama + '" class="analyticsWidgetItem"></li>';
-                        document.getElementById('ulAnalytics').insertAdjacentHTML('beforeend', li);
-                        let widgetRow = OCA.Analytics.Dashboard.buildPanoramaRow(story.name, panorama);
-                        document.getElementById('analyticsWidgetItem-panorama-' + panorama).insertAdjacentHTML('beforeend', widgetRow);
-                        document.getElementById('analyticsWidgetItem-panorama-' + panorama).addEventListener('click', OCA.Analytics.Dashboard.handleNavigationClicked);
-
-                    }
-                } else {
-                    document.getElementById('ulAnalytics').innerHTML = '<li>'
-                        + t('analytics', 'Add a report to the favorites to be shown here.')
-                        + '</li>';
-                }
-            }
-        };
-        xhr.send();
-    },
-
-    favoriteUpdate: function (panoramaId, isFavorite) {
-        let params = 'favorite=' + isFavorite;
-        let xhr = new XMLHttpRequest();
-        xhr.open('POST', OC.generateUrl('apps/analytics/panoramaFavorite/' + panoramaId, true), true);
-        xhr.setRequestHeader('requesttoken', OC.requestToken);
-        xhr.setRequestHeader('OCS-APIREQUEST', 'true');
-        xhr.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-        xhr.send(params);
-    },
 });

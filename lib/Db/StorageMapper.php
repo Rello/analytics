@@ -191,7 +191,7 @@ class StorageMapper
      * @param $dimension1
      * @param $dimension2
      * @param string|null $user_id
-     * @return bool
+     * @return int Number of deleted rows
      * @throws Exception
      */
     public function delete(int $datasetId, $dimension1, $dimension2, ?string $user_id = null)
@@ -213,8 +213,7 @@ class StorageMapper
             $sql->andWhere($sql->expr()->like('dimension2', $sql->createNamedParameter($dimension2)));
         }
 
-        $sql->executeStatement();
-        return true;
+        return $sql->executeStatement();
     }
 
     /**

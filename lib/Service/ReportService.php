@@ -43,6 +43,7 @@ class ReportService {
 	private FlexibleStorageService $FlexibleStorageService;
 
 	const REPORT_TYPE_GROUP = 0;
+	public const OPTION_FIELDS = ['chartoptions', 'dataoptions', 'filteroptions', 'tableoptions'];
 
 	public function __construct(
 		$userId,
@@ -215,8 +216,15 @@ class ReportService {
 		$dimension1,
 		$dimension2,
 		$value,
-		$addReport = null
+		$addReport = null,
+		array $options = []
 	): int {
+		foreach ($options as $field => $option) {
+			if (!in_array($field, self::OPTION_FIELDS, true)
+				|| ($option !== null && $option !== '' && (!is_string($option) || !is_array(json_decode($option, true))))) {
+				throw new \InvalidArgumentException($this->l10n->t('Invalid report options'));
+			}
+		}
 		if ($type === DatasourceController::DATASET_TYPE_GROUP) {
 			$parent = 0;
 		}
@@ -231,11 +239,11 @@ class ReportService {
 			$dataset = $this->DatasetService->create($name, $dimension1, $dimension2, $value);
 		} else if ($type === DatasourceController::DATASET_TYPE_INTERNAL_DB && $dataset !== 0) {
 			$ownDataset = $this->DatasetService->readOwn($dataset);
-			if (empty($ownDataset)) {
+			if (empty($ownDataset) || (int)($ownDataset['type'] ?? DatasourceController::DATASET_TYPE_INTERNAL_DB) === DatasourceController::DATASET_TYPE_GROUP) {
 				return 0;
 			}
 		}
-		$reportId = $this->ReportMapper->create($name, $subheader, $parent, $type, $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value);
+		$reportId = $this->ReportMapper->create($name, $subheader, $parent, $type, $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value, $options);
 		$this->ActivityManager->triggerEvent($reportId, ActivityManager::OBJECT_REPORT, ActivityManager::SUBJECT_REPORT_ADD);
 
 		if ($addReport !== null && $addReport !== '') {

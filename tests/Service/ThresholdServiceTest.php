@@ -23,7 +23,7 @@ class ThresholdServiceTest extends TestCase {
 			new NullLogger(),
 			$this->createMock(\OCA\Analytics\Db\DatasetMapper::class),
 			$this->createMock(IDateTimeFormatter::class),
-			$clock
+			$clock, $this->createMock(\OCA\Analytics\Db\FlexibleStorageMapper::class)
 		);
 
 		return new ThresholdService(

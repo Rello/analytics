@@ -12,8 +12,7 @@ form fieldset {
 
 #password {
     margin-right: 0 !important;
-    height: 45px;
-    box-sizing: border-box;
+    height: var(--analytics-field-height);
     flex: 1 1 auto;
     width: 100% !important;
     min-width: 0; /* FF hack for to override default value */
@@ -31,11 +30,7 @@ input[type="password"]:focus + .icon-confirm:not(:disabled) {
 input[type="password"] + .icon-confirm {
     position: absolute;
     right: 15px;
-
-    /* Needed to honour the height set below for "input[type='submit']" by
-     * overriding a rule set in the server. */
-    height: 45px;
-
+    height: var(--analytics-field-height);
     border: none;
     /* Needed to override an important rule set in the server. */
     background-color: transparent !important;
@@ -51,7 +46,6 @@ input[type="password"] + .icon-confirm:active:not(:disabled) {
 
 input[type='submit'] {
     width: 45px;
-    height: 45px;
     margin-left: 0 !important;
 }
 

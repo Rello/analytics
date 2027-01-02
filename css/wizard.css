@@ -5,671 +5,182 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-.modal-mask {
-    background-color: rgba(0, 0, 0, 0.7);
-    position: fixed;
-    z-index: 9998;
-    top: 0;
-    left: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-
-
-#analyticsWizard .modal-header-top {
-    position: absolute;
-    z-index: 10001;
-    top: 0;
-    right: 0;
-    left: 0;
-    display: flex !important;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 50px;
-}
-
-#analyticsWizard .modal-header-top .icons-menu {
-    position: absolute;
-    right: 0;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-
-}
-
-#analyticsWizard .modal-header-top .icons-menu .action-item {
+/* Only the introduction replaces the shared dialog heading with the full Analytics logo. */
+.analyticsDialog:has(.wizardIntroduction) > .analyticsDialogHeaderWrap {
     box-sizing: border-box;
-    width: 44px;
-    height: 44px;
-    cursor: pointer;
-    background-position: center;
-    background-size: 22px;
-}
-
-#analyticsWizard .modal-header-top .icons-menu .action-item--single {
-    box-sizing: border-box;
-    width: auto;
-    min-width: 33px;
-    height: 15px;
-    margin: 0;
-    padding: 14px;
-    cursor: pointer;
-    border: none;
-    border-radius: 18px;
-    background-color: #7f7f7f;
-}
-
-#analyticsWizard .modal-header-top .icons-menu .action-item--single:hover, .action-item--single:focus, .action-item--single:active {
-    opacity: 1;
-    background-color: rgba(127, 127, 127, 1);
-}
-
-#analyticsWizard .modal-mask .modal-wrapper {
-    position: relative;
-}
-
-#analyticsWizard .modal-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    width: 100%;
-    height: 100%;
-}
-
-#analyticsWizard .modal-wrapper .prev,
-#analyticsWizard .modal-wrapper .next {
-    z-index: 10000;
-    display: flex !important;
-    align-items: center;
-    justify-content: center;
-    width: 8%;
-    min-width: 60px;
-    height: 100%;
-    color: white;
-    padding: 0;
-    margin: 0;
-    border: 0;
-    background: transparent;
-}
-
-#analyticsWizard .modal-wrapper .modal-container .wizardClose {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    color: var(--color-main-text);
-    background-color: rgba(0, 0, 0, 0);
-    border: 0;
-    width: 44px;
-    height: 44px;
-    margin: 0px;
-}
-
-#analyticsWizard .modal-wrapper .modal-container .wizardClose:hover {
-    background-color: var(--color);
-    background-color: var(--color-background-hover);
-}
-
-#analyticsWizard .modal-wrapper .icon-view-next,
-#analyticsWizard .modal-wrapper .icon-view-previous {
-    background-color: var(--color-primary);
-    color: var(--color-primary-text);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .33);
-    left: 22px;
-}
-
-#analyticsWizard .modal-wrapper .icon-view-next,
-#analyticsWizard .modal-wrapper .icon-view-previous {
-    box-sizing: border-box;
-    width: 44px;
-    height: 44px;
-    padding: 12px 11px;
-    border-radius: 22px;
-    font-size: 24px;
-}
-
-#analyticsWizard .modal-wrapper .modal-container {
-    display: flex;
-    flex-direction: column;
-    height: 95% !important;
-    width: 95% !important;
-    max-width: 900px;
-    max-height: 600px !important;
-    position: relative;
-    overflow: hidden;
-    padding: 0;
-    transition: transform 300ms ease;
-    border-radius: var(--analytics-surface-radius);
-    background-color: var(--color-main-background);
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.2);
-}
-
-#analyticsWizard .modal-mask .modal-container {
-    display: flex;
-    flex-direction: column;
-    height: 95% !important;
-    width: 95% !important;
-    max-width: 900px;
-    max-height: 650px !important;
-    position: relative;
-}
-
-#analyticsWizard .modal-body {
-    flex-grow: 1;
-    min-height: 0;
-    display: flex;
-    overflow-x: hidden;
-    overflow-y: auto;
-    user-select: text !important;
-}
-
-#analyticsWizard .modal-body > div {
-    display: flex;
-    flex-grow: 1;
-    align-items: center;
-    justify-content: center;
-}
-
-#analyticsWizard .modal-footer {
-    display: flex;
-    flex: 0 0 30px;
-    align-items: center;
-    justify-content: center;
-    height: 5px;
-}
-
-#analyticsWizard .modal-footer .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    border: solid 1px var(--color-main-text);;
-    margin: 5px;
-}
-
-#analyticsWizard .modal-footer .dot.active {
-    background-color: var(--color-primary);
-}
-
-
-#analyticsWizard .modal-header {
-    height: 130px;
-    max-height: 40vh;
-    overflow: hidden;
     flex-shrink: 0;
+    height: clamp(68px, min(17vh, 30vw), 130px);
+    background: color-mix(in srgb, var(--color-primary-element) 10%, white)
+        url(../img/logo.svg) center / calc(100% - 112px) 74% no-repeat;
 }
 
-#analyticsWizard .modal-header .firstrunwizard-header {
-    padding: 20px 12px;
-    background-color: var(--color-primary);
-    background-size: contain;
-    /*background-image: var(--image-background, var(--image-background-plain, linear-gradient(40deg, #0082c9 0%, #30b6ff 100%)));*/
-    color: var(--color-primary-text);
-    text-align: center;
+/* Keep the translated title available to aria-labelledby. */
+.analyticsDialog:has(.wizardIntroduction) .analyticsDialogHeader {
+    position: absolute;
+    clip-path: inset(50%);
 }
 
-#analyticsWizard .modal-header .firstrunwizard-header .logo {
-    background-image: url(../img/logo.svg);
-    background-size: contain;
-    background-repeat: no-repeat;
-    width: 235px;
-    height: 100px;
-    max-height: 20vh;
-    margin: 0 auto;
+/* The logo banner stays light even when the dialog uses a dark theme. */
+.analyticsDialog:has(.wizardIntroduction) > .analyticsDialogClose {
+    filter: brightness(0);
 }
 
-#analyticsWizard .modal-header .firstrunwizard-header h2 {
-    font-size: 20px;
-    margin-top: 7px;
-    line-height: 150%;
-    color: var(--color-primary-text);
-    font-weight: 300;
-    padding: 0 0 10px;
-}
-
-#analyticsWizard .page {
+.wizardIntroduction {
     display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
+    flex-direction: column;
+    height: 440px;
+    min-height: 0;
+}
+
+.wizardIntroduction #pageBody {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+}
+
+.wizardIntroduction #wizardFooter {
+    display: flex;
+    justify-content: center;
+    gap: 7px;
+    padding: 12px;
+}
+
+.wizardIntroduction .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--border-radius-pill);
+    background-color: var(--color-background-darker);
+}
+
+.wizardIntroduction .dot.active {
+    width: 22px;
+    background-color: var(--color-primary-element);
+}
+
+.wizardIntroduction .page {
+    display: flex;
+    align-items: center;
     margin: auto;
-}
-
-#analyticsWizard .page h3 {
-    margin: 10px 0 10px;
-    line-height: 120%;
-    background-position: 0;
-}
-
-#analyticsWizard .page .image {
-    padding: 30px;
-    max-width: calc(55% - 40px);
-    flex-grow: 1;
-}
-
-#analyticsWizard .page .image img {
-    width: 100%;
-    box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.2), 0 6px 20px 0 rgba(0, 0, 0, 0.19);
-}
-
-#analyticsWizard .page .content {
-    padding: 20px;
     width: 100%;
     box-sizing: border-box;
-}
-
-#analyticsWizard .page,
-#analyticsWizard .page .table {
+    padding: 24px 32px;
+    gap: 32px;
     min-width: 0;
-    max-width: 100%;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
 }
 
-#analyticsWizard .page input:not([type=checkbox]):not([type=radio]),
-#analyticsWizard .page select,
-#analyticsWizard .page textarea {
-    max-width: 100%;
-    box-sizing: border-box;
-}
-
-#analyticsWizard button:focus-visible {
-    outline: 2px solid var(--color-main-text);
-    outline-offset: -3px;
-}
-
-#analyticsWizard #wizardNewGeneralPage .table > div > div:first-child {
-    padding-inline-end: 24px;
-    vertical-align: top;
-}
-
-#analyticsWizard #wizardNewGeneralPage .sidebarInput {
-    width: 100%;
-}
-
-#analyticsWizard .prev:focus-visible,
-#analyticsWizard .next:focus-visible {
-    outline-color: white;
-}
-
-#analyticsWizard .page p {
-    margin-bottom: 20px;
-}
-
-#analyticsWizard .page .description-block:first-child {
-    margin-bottom: 20px;
-}
-
-#analyticsWizard .page .description {
-    margin: 20px;
-    width: auto;
-    flex-grow: 1;
-    max-width: calc(40% - 20px);
-}
-
-#analyticsWizard .page .description-wide {
-    margin: 20px;
-    width: auto;
-    flex-grow: 1;
-    max-width: calc(50% - 40px);
-}
-
-#analyticsWizard .page ul {
-    margin: 10px;
-}
-
-#analyticsWizard .page ul li {
-    margin-left: 20px;
-    margin-bottom: 10px;
-    list-style: circle outside;
-}
-
-#analyticsWizard .page ul .button {
-    display: inline-block;
-}
-
-#analyticsWizard .page ul .button img {
-    width: 16px;
-    height: 16px;
-    opacity: .5;
-    margin-top: -3px;
-    vertical-align: middle;
-}
-
-#analyticsWizard .page .content-clients {
-    width: 100%;
-    text-align: center;
-}
-
-#analyticsWizard .page .content-clients a {
-    text-decoration: none;
-    display: inline-block;
-}
-
-#analyticsWizard .page .content-clients .clientslinks .appsmall {
-    height: 32px;
-    width: 32px;
-    position: relative;
-    opacity: .5;
-    vertical-align: middle;
-}
-
-#analyticsWizard .page .content-clients .clientslinks .button {
-    display: inline-block;
-    padding: 8px;
-    font-weight: normal;
-    font-size: 14px;
-}
-
-#analyticsWizard .page .content-final h3 {
-    background-position: 0;
-    background-size: 16px 16px;
-    padding-left: 26px;
-    opacity: .7;
-}
-
-#analyticsWizard .wizardNewTemplateLayout {
-    display: flex;
-    gap: 20px;
-    width: 100%;
-    height: 340px;
-    max-height: 340px;
-    overflow: hidden;
-}
-
-#analyticsWizard .wizardNewTemplateOwnColumn,
-#analyticsWizard .wizardNewTemplateListColumn {
+.wizardIntroduction .page > div {
     flex: 1;
     min-width: 0;
-    min-height: 0;
 }
 
-#analyticsWizard .wizardNewTemplateListColumn {
-    display: flex;
-    flex-direction: column;
+.wizardIntroduction .page h3 {
+    margin: 0 0 16px;
+    font-size: 20px !important;
+    font-weight: 650 !important;
+    line-height: 1.3;
+    text-wrap: balance;
 }
 
-#analyticsWizard .wizardNewTemplateOwnCard {
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 12px;
-    text-align: center;
+.wizardIntroduction .page :is(p, ul) {
+    margin: 0;
+    padding: 0;
 }
 
-#analyticsWizard .wizardNewTemplateOwnIcon {
-    width: 90px;
-    height: 90px;
-    background-size: 90px;
-    background-repeat: no-repeat;
-    background-position: center;
-    display: block;
-}
-
-#analyticsWizard .wizardNewTemplateOwnTitle {
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.2;
-}
-
-#analyticsWizard .wizardNewTemplateOwnDescription {
-    opacity: .8;
-    max-width: 300px;
-}
-
-#analyticsWizard .wizardNewTemplateListColumn h2 {
-    margin-bottom: 10px;
-    flex: 0 0 auto;
-}
-
-#analyticsWizard .wizardNewTemplateList {
-    flex: 1 1 auto;
-    min-height: 0;
-    border: 1px solid var(--color-border);
-    border-radius: var(--border-radius);
-    overflow-y: auto;
-    padding: 8px 10px;
-}
-
-#analyticsWizard .wizardNewTemplateListGroup {
-    margin-bottom: 12px;
-}
-
-#analyticsWizard .wizardNewTemplateListGroup:last-child {
-    margin-bottom: 0;
-}
-
-#analyticsWizard .wizardNewTemplateListGroupHeader {
-    font-size: 13px;
-    opacity: .7;
-    margin: 0 0 4px 0;
-    padding-left: 0;
-    line-height: 1.2;
-}
-
-#analyticsWizard .wizardNewTemplateItems {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-#analyticsWizard .wizardNewTemplateItem {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    border: 1px solid transparent;
-    border-radius: var(--border-radius-small);
-    background: transparent;
-    text-align: left;
-    padding: 8px 10px;
-}
-
-#analyticsWizard .wizardNewTemplateItem:hover,
-#analyticsWizard .wizardNewTemplateItem:focus {
-    border-color: var(--color-border);
-    background: var(--color-background-hover);
-}
-
-#analyticsWizard .wizardNewTemplateItemSelected {
-    border-color: var(--color-primary-element);
+.wizardIntroduction .overview-icon {
     background: var(--color-primary-element-light);
+    color: var(--color-primary-element);
 }
 
-#analyticsWizard .wizardNewTemplateItemIcon {
-    width: 20px;
-    height: 20px;
-    background-size: 20px;
-    background-repeat: no-repeat;
-    background-position: center;
-    display: inline-block;
-    flex-shrink: 0;
-}
-
-#analyticsWizard .wizardNewTemplateItemLabel {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-#analyticsWizard .wizardNewTemplateListEmpty {
-    opacity: .7;
-    padding: 8px;
-}
-
-#analyticsWizard .wizardNewTemplateHiddenSelect {
-    display: none !important;
-}
-
-@media only screen and (max-width: 680px) {
-    #analyticsWizard .modal-wrapper {
-        padding: 8px 8px 64px;
-    }
-
-    #analyticsWizard .modal-wrapper .modal-container {
-        width: 100% !important;
-        height: 100% !important;
-        max-height: 100% !important;
-        min-width: 0;
-    }
-
-    #analyticsWizard .modal-wrapper .prev,
-    #analyticsWizard .modal-wrapper .next {
-        position: absolute;
-        bottom: 10px;
-        width: 44px;
-        min-width: 44px;
-        height: 44px;
-    }
-
-    #analyticsWizard .modal-wrapper .prev {
-        left: calc(50% - 64px);
-    }
-
-    #analyticsWizard .modal-wrapper .next {
-        right: calc(50% - 64px);
-    }
-
-    #analyticsWizard .modal-body > .page {
-        display: block;
-        width: 100%;
-        margin: 0;
-    }
-
-    #analyticsWizard #wizardNewGeneralPage .table,
-    #analyticsWizard #wizardNewGeneralPage .table > div,
-    #analyticsWizard #wizardNewGeneralPage .table > div > div {
-        display: block !important;
-        width: 100% !important;
-        box-sizing: border-box;
-        overflow-wrap: anywhere;
-    }
-
-    #analyticsWizard #wizardNewGeneralPage .table > div > div:first-child {
-        padding-inline-end: 0;
-    }
-
-    #analyticsWizard .modal-header .firstrunwizard-header .logo {
-        max-width: 100%;
-    }
-
-    #analyticsWizard .page .image,
-    #analyticsWizard .page .description,
-    #analyticsWizard .page .description-wide {
-        max-width: 100%;
-    }
-
-    #firstrunwizard .firstrunwizard-header div.logo {
-        background-size: 120px;
-    }
-
-    #firstrunwizard h2 {
-        font-size: 20px;
-    }
-
-    #firstrunwizard .page > div {
-        max-width: 100% !important;
-        width: 100%;
-    }
-
-    #firstrunwizard .page #wizard-values li {
-        min-width: 100%;
-        overflow: hidden;
-        display: flex;
-    }
-
-    #firstrunwizard .page #wizard-values li span {
-        width: 44px !important;
-        padding-right: 20px;
-        flex-grow: 0;
-    }
-
-    #firstrunwizard .page #wizard-values li h3 {
-        font-size: 12px;
-        text-align: left;
-        flex-grow: 1;
-    }
-
-    #analyticsWizard .wizardNewTemplateLayout {
-        flex-direction: column;
-        height: auto;
-        max-height: none;
-        overflow: visible;
-    }
-
-    #analyticsWizard .wizardNewTemplateOwnCard,
-    #analyticsWizard .wizardNewTemplateList {
-        min-height: auto;
-        max-height: 220px;
-    }
-
-}
-
-#analyticsWizard .modal-default-button {
-    align-self: flex-end;
-}
-
-/* Transitions */
-#analyticsWizard .next-enter-active, #analyticsWizard .next-leave-active,
-#analyticsWizard .previous-enter-active, #analyticsWizard .previous-leave-active {
-    transition: transform .1s, opacity .25s;
-}
-
-#analyticsWizard .next-enter {
-    transform: translateX(50%);
-    opacity: 0;
-}
-
-#analyticsWizard .next-leave-to {
-    transform: translateX(-50%);
-    opacity: 0;
-}
-
-#analyticsWizard .previous-enter {
-    transform: translateX(-50%);
-    opacity: 0;
-}
-
-#analyticsWizard .previous-leave-to {
-    transform: translateX(50%);
-    opacity: 0;
-}
-
-#analyticsWizard .page-start {
-    transform: translateX(100%);
-    transition: transform ease-out 0.3s;
-}
-
-
-#wizard-values li h3 {
-    margin: 10px 0 10px 0;
-    font-size: 130%;
+.wizardIntroduction .content-values {
+    max-width: 680px;
+    margin-inline: auto;
     text-align: center;
+    text-wrap: balance;
 }
 
-#wizard-values li span {
-    opacity: .7;
-    display: block;
-    height: 50px;
-    width: 50px;
-    background-size: 40px;
-    margin: auto;
+.wizardIntroduction .content-values h3 {
+    width: fit-content;
+    margin: 0 auto 10px;
+    font-size: clamp(22px, 3vw, 26px) !important;
 }
 
-#wizard-values li {
-    display: block;
-    min-width: 250px;
-    width: 33%;
-    flex-grow: 1;
-    margin: 20px 0 20px 0;
+.wizardIntroduction .content-values p {
+    color: var(--color-text-maxcontrast);
+    max-width: 60ch;
+    margin-inline: auto;
 }
 
 #wizard-values {
-    list-style-type: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 36px;
+    margin-top: 36px;
+    text-align: start;
+}
+
+#wizard-values li {
     display: flex;
-    flex-wrap: wrap;
-    margin: 0;
+    align-items: center;
+    gap: 12px;
+    font-weight: 500;
+    line-height: 1.35;
+}
+
+.wizardIntroduction .image img {
+    display: block;
+    width: 100%;
+    border-radius: var(--border-radius-large);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 14%);
+}
+
+.wizardIntroduction :is(.description, .description-wide) li {
+    margin-inline-start: 18px;
+    list-style: disc outside;
+}
+
+.wizardIntroduction li::marker {
+    color: var(--color-primary-element);
+}
+
+.wizardIntroduction :is(.description, .description-wide) li + li {
+    margin-top: 8px;
+}
+
+.wizardIntroduction .content-final {
+    align-items: flex-start;
+}
+
+.wizardIntroduction .content-final a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+
+.wizardIntroduction .description-block + .description-block {
+    margin-top: 20px;
+    color: var(--color-text-maxcontrast);
+}
+
+@media (max-width: 680px) {
+    .wizardIntroduction .page {
+        flex-direction: column;
+        padding: 20px;
+        gap: 24px;
+    }
+
+    .wizardIntroduction .page > div {
+        flex: auto;
+        width: 100%;
+    }
+
+    #wizard-values {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        margin: 24px auto 0;
+        max-width: 360px;
+    }
 }
 
 .icon-analytics {
@@ -677,59 +188,544 @@
     filter: var(--background-invert-if-dark);
 }
 
-/* Small schematic report page using the existing chart icons. */
-#analyticsWizard .wizardReportPreview {
-    width: 170px;
-    max-width: 100%;
+.wizardForm {
+    --wizard-accent: var(--color-primary-element);
+    --wizard-soft: var(--color-primary-element-light);
+    --wizard-spacing: 26px;
+}
+
+.datasetWizard {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--wizard-spacing);
+    padding: var(--wizard-spacing);
+    overflow: auto;
+}
+
+.datasetWizard:has(#wizardDatasetFlexibleColumns:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.reportWizard {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 520px;
+    min-height: 0;
+    min-width: 0;
+}
+
+.wizardForm [hidden] {
+    display: none !important;
+}
+
+.reportWizard button:not(.button, .icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 0;
+    padding: 6px;
+    min-width: 0;
+    min-height: 36px;
+    height: auto;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--color-main-text);
+    white-space: normal;
+    line-height: 1.35;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.reportWizard button:not(.button, .icon):hover {
+    background-color: var(--color-background-hover);
+}
+
+.reportWizard .wizardSteps {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--color-border);
+    gap: 10px;
+    padding: 10px calc(var(--wizard-spacing) - 6px);
+}
+
+.reportWizard .wizardSteps > span {
+    flex: 1;
+    height: 1px;
+    background-color: var(--color-border);
+}
+
+.reportWizard .wizardSteps b {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--color-background-dark);
+    font-size: 13px;
+}
+
+.reportWizard .wizardSteps .done b {
+    color: var(--wizard-accent);
+    background-color: var(--wizard-soft);
+}
+
+.reportWizard .wizardSteps button[aria-current] {
+    color: var(--wizard-accent);
+    font-weight: 650;
+}
+
+.reportWizard .wizardSteps [aria-current] b {
+    background: var(--wizard-accent);
+    color: var(--color-primary-element-text);
+}
+
+.reportWizard #pageBody {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+    gap: var(--wizard-spacing);
+    padding: 22px var(--wizard-spacing);
+    align-items: start;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.wizardForm .wizardStack,
+.wizardForm .wizardField,
+.reportWizard #dataSourceOptions,
+.reportWizard #dataSourceOptions details[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+}
+
+.wizardForm .wizardStack .wizardStack,
+.reportWizard #dataSourceOptions,
+.reportWizard #dataSourceOptions details[open] {
+    gap: 13px;
+}
+
+.wizardForm fieldset {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.wizardForm legend,
+.wizardForm label {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.wizardForm legend {
+    margin-bottom: 8px;
+    padding: 0;
+}
+
+.wizardForm .wizardField {
+    gap: 6px;
+}
+
+.reportWizard .wizardSource {
     position: relative;
-    height: 0;
+    display: flex;
+    align-items: center;
+}
+
+.wizardForm .sidebarInput {
+    display: block;
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+}
+
+.reportWizard .wizardSource .analyticsDatasourceIcon {
+    position: absolute;
+    inset-inline-start: 10px;
     pointer-events: none;
 }
 
-#analyticsWizard .wizardReportPreviewPage {
-    box-sizing: border-box;
-    height: 100px;
-    margin-top: 6px;
-    padding: 10px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--analytics-surface-radius);
-    background: var(--color-main-background);
+.reportWizard .wizardSource .analyticsDatasourceIcon + select {
+    padding-inline-start: 38px;
+}
+
+.reportWizard small {
+    display: block;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--color-text-maxcontrast);
+    font-weight: 400;
+}
+
+.reportWizard #wizardError {
+    margin-top: 10px;
+    color: var(--color-error-text, var(--color-error));
+}
+
+.reportWizard button.wizardChoice {
+    width: 100%;
+    text-align: start;
+    justify-content: flex-start;
+    padding: 14px;
+    gap: 12px;
+    min-height: 78px;
+    border-color: var(--color-border);
+    border-radius: 12px;
+}
+
+.reportWizard .wizardChoice + button.wizardChoice {
+    margin-top: 10px;
+}
+
+.reportWizard .wizardBadge {
+    display: grid;
+    place-items: center;
+    flex: 0 0 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--wizard-soft);
+}
+
+.reportWizard .wizardBadge::before {
+    content: "";
+    background: var(--wizard-accent);
+    width: 24px;
+    height: 24px;
+    mask: url(../img/add.svg) center / contain no-repeat;
+}
+
+.reportWizard #wizardBrowse .wizardBadge::before {
+    mask-image: url(../img/tableOptions.svg);
+}
+
+.reportWizard button.wizardChoice[aria-pressed=true],
+.reportWizard .wizardCharts button[aria-pressed=true] {
+    background: var(--wizard-soft);
+    border-color: var(--wizard-accent);
+    box-shadow: inset 0 0 0 .5px var(--wizard-accent);
+}
+
+.reportWizard :is(.wizardChoice, .wizardNewTemplateItem)[aria-pressed=true]::after {
+    content: "✓";
+    color: var(--wizard-accent);
+    font-weight: bold;
+    margin-inline-start: auto;
+}
+
+.reportWizard #wizardBrowse[aria-pressed=false]::after {
+    content: "›";
+    margin-inline-start: auto;
+    font-size: 22px;
+}
+
+.reportWizard summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding-block: 6px;
+}
+
+.reportWizard #wizardMore[open] summary {
+    margin-bottom: 10px;
+}
+
+.reportWizard .wizardSegment,
+.reportWizard .wizardColumns {
     display: flex;
-    flex-direction: column;
     gap: 8px;
 }
 
-#analyticsWizard .wizardReportPreviewHeader {
-    border-left: 3px solid var(--color-primary-element);
-    border-bottom: 1px solid var(--color-primary-element);
-    padding: 3px 6px 6px;
+.reportWizard .wizardSegment {
+    background: var(--color-background-dark);
+    border-radius: 12px;
+    padding: 4px;
+    gap: 3px;
 }
 
-#analyticsWizard .wizardReportPreviewHeader span {
-    display: block;
-    height: 3px;
-    width: 65%;
-    background: var(--color-text-maxcontrast);
-    border-radius: 2px;
-}
-
-#analyticsWizard .wizardReportPreviewHeader span + span {
-    width: 85%;
-    height: 2px;
-    margin-top: 5px;
-    opacity: .5;
-}
-
-#analyticsWizard .wizardReportPreviewChart,
-#analyticsWizard .wizardReportPreviewTable {
+.reportWizard .wizardSegment button,
+.reportWizard .wizardColumns > label {
     flex: 1;
-    min-height: 0;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: contain;
-    opacity: .65;
 }
 
-#analyticsWizard .wizardReportPreviewPage [hidden] {
+.reportWizard .wizardSegment button[aria-pressed=true] {
+    color: var(--wizard-accent);
+    font-weight: 650;
+    background: var(--color-main-background);
+    box-shadow: 0 1px 4px #0002;
+}
+
+.reportWizard #wizardNewTypeModeRow button::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    background: currentColor;
+    mask: url(../img/refresh.svg) center / contain no-repeat;
+}
+
+.reportWizard #wizardNewTypeModeRow #wizardNewTypeStored::before {
+    mask-image: url(../img/dataset.svg);
+}
+
+.reportWizard #dataSourceOptions div:has(> label) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px;
+}
+
+.reportWizard #dataSourceOptions label {
+    grid-column: 1 / -1;
+}
+
+.reportWizard #dataSourceOptions div:empty,
+.reportWizard #wizardNewDatasourceSection:empty {
     display: none;
+}
+
+.reportWizard #datasourcePreviewButton {
+    align-self: flex-start;
+}
+
+.reportWizard .wizardCharts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.reportWizard .wizardCharts button[value] {
+    flex-direction: column;
+    min-height: 82px;
+    gap: 4px;
+    border-color: var(--color-border);
+}
+
+.reportWizard .wizardCharts span,
+.reportWizard .wizardNewTemplateItem span {
+    width: 36px;
+    height: 32px;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+}
+
+.reportWizard .wizardNotice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--wizard-soft);
+    overflow-wrap: anywhere;
+}
+
+.reportWizard button.wizardLink {
+    align-self: flex-start;
+    color: var(--wizard-accent);
+    font-weight: 600;
+    text-align: start;
+}
+
+.reportWizard .wizardNotice .wizardLink {
+    margin-inline-start: auto;
+    align-self: center;
+    flex: none;
+}
+
+.reportWizard #wizardNewTemplateList summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow-wrap: anywhere;
+    padding: 10px 4px;
+}
+
+.reportWizard #wizardNewTemplateList summary span:last-child {
+    margin-inline-start: auto;
+    padding: 0 8px;
+    border-radius: 12px;
+    background: var(--color-background-dark);
+    font-size: 12px;
+}
+
+.reportWizard #wizardNewTemplateList summary::after {
+    content: "›";
+    font-size: 18px;
+}
+
+.reportWizard #wizardNewTemplateList details[open] summary::after {
+    transform: rotate(90deg);
+}
+
+.reportWizard button.wizardNewTemplateItem {
+    display: flex;
+    width: 100%;
+    justify-content: flex-start;
+    text-align: start;
+    min-height: 44px;
+    padding-inline: 12px;
+}
+
+.reportWizard .wizardNewTemplateItem span {
+    width: 24px;
+    height: 24px;
+    flex: none;
+}
+
+.reportWizard button.wizardNewTemplateItem[aria-pressed=true] {
+    background: var(--wizard-soft);
+    font-weight: 600;
+}
+
+.reportWizard .wizardPreview {
+    position: sticky;
+    top: 0;
+    padding: 16px;
+    border-radius: 15px;
+    background: color-mix(in srgb, var(--wizard-accent) 6%, var(--color-main-background));
+}
+
+.reportWizard .wizardPreviewHeading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.reportWizard .wizardPreviewHeading button.wizardLink {
+    display: none;
+}
+
+.reportWizard #wizardSheet {
+    margin-top: 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 9px;
+    background: var(--color-main-background);
+    box-shadow: 0 2px 6px #0001;
+    padding: 15px;
+}
+
+.reportWizard #wizardSheet header {
+    border-inline-start: 3px solid #0089ce;
+    padding-inline-start: 9px;
+    overflow-wrap: anywhere;
+}
+
+.reportWizard #wizardSheet h3 {
+    color: var(--color-main-text);
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 0;
+    font-size: 16px;
+}
+
+.reportWizard #wizardReportPreviewChart {
+    position: relative;
+    height: 148px;
+    margin-block: 12px;
+}
+
+.reportWizard #wizardReportPreviewChart:has(+ [hidden]) {
+    height: 244px;
+}
+
+.reportWizard #wizardReportPreviewTable {
+    width: 100%;
+    font-size: 12px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    margin-top: 10px;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+}
+
+.reportWizard #wizardReportPreviewTable :is(th, td) {
+    text-align: end;
+    padding: 5px 2px;
+    height: auto;
+    white-space: normal;
+    border: 0;
+}
+
+.reportWizard #wizardReportPreviewTable :is(th, td):first-child {
+    text-align: start;
+}
+
+.reportWizard #wizardReportPreviewTable td {
+    border-top: 1px solid var(--color-border);
+}
+
+.reportWizard #wizardReportPreviewTable th:not(:first-child)::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-inline-end: 4px;
+    border-radius: 50%;
+    background: #0089ce;
+}
+
+.reportWizard #wizardReportPreviewTable th:last-child::before {
+    background: #0ba58b;
+}
+
+@media (max-width: 700px) {
+    .wizardForm {
+        --wizard-spacing: 16px;
+    }
+
+    .datasetWizard {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .reportWizard {
+        height: 100dvh;
+    }
+
+    .reportWizard .wizardSteps {
+        gap: 2px;
+    }
+
+    .reportWizard .wizardSteps button b,
+    .reportWizard .wizardPreview.collapsible .wizardPreviewHeading strong,
+    .reportWizard .wizardPreview.collapsible:not(.expanded) #wizardSheet {
+        display: none;
+    }
+
+    .reportWizard .wizardSteps button[aria-current] {
+        border-radius: 0;
+        border-bottom: 3px solid var(--wizard-accent);
+    }
+
+    .reportWizard #pageBody {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        padding-block: 14px;
+    }
+
+    .reportWizard .wizardSettings {
+        flex: none;
+    }
+
+    .reportWizard .wizardPreview {
+        position: static;
+        padding: 10px;
+    }
+
+    .reportWizard .wizardPreview.collapsible .wizardPreviewHeading button.wizardLink {
+        display: flex;
+    }
+
+    .reportWizard .wizardPreviewHeading button::after {
+        content: "⌄";
+    }
+
+    .reportWizard .wizardPreviewHeading button[aria-expanded=true]::after {
+        transform: rotate(180deg);
+    }
 }

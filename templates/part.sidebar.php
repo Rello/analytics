@@ -8,7 +8,7 @@
 
 ?>
 
-<div id="app-sidebar" class="details-view scroll-container disappear" data-id="" data-type="">
+<div id="app-sidebar" class="analyticsFields details-view scroll-container disappear" data-id="" data-type="">
     <div class="detailFileInfoContainer">
         <div class="mainFileInfoView">
             <div class="thumbnailContainer">

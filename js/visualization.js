@@ -18,6 +18,12 @@
 // Workaround because NC still delivers moment but triggers a deprecated warning every time it is used
 var myMoment = moment;
 
+// Shared by all entry points, including standalone widgets and public charts.
+OCA.Analytics.chartTypeMapping = {
+    datetime: 'line', column: 'bar', columnSt: 'bar', columnSt100: 'bar',
+    area: 'line', line: 'line', doughnut: 'doughnut', funnel: 'funnel',
+};
+
 /**
  * @namespace OCA.Analytics.Visualization
  */
@@ -36,6 +42,7 @@ OCA.Analytics.Visualization = {
         '&lt;': '<',
         '&gt;': '>',
         '&quot;': '"',
+        '&#039;': "'",
         '&#x27;': "'",
         '&#x60;': '`',
     },
@@ -53,7 +60,7 @@ OCA.Analytics.Visualization = {
         return value === null || value === undefined
             ? ''
             : String(value).replace(
-                /&(amp|lt|gt|quot|#x27|#x60);/g,
+                /&(amp|lt|gt|quot|#039|#x27|#x60);/g,
                 entity => OCA.Analytics.Visualization.htmlUnescapeMap[entity]
             );
     },
@@ -1666,6 +1673,38 @@ OCA.Analytics.Visualization = {
     // *** chart ***
     // *************
 
+    usesTimeAxis: function (chartType) {
+        return chartType === 'datetime' || chartType === 'area';
+    },
+
+    defaultChartOptions: function ({compact = false, axes = true, legend = true, duration = 0} = {}) {
+        const axis = (position, display) => ({
+            type: 'linear', position, display, stacked: false,
+            grid: {display: display && !compact},
+            ticks: {callback: value => value.toLocaleString()},
+        });
+        return {
+            ...(compact ? {devicePixelRatio: 2} : {}),
+            maintainAspectRatio: false,
+            responsive: true,
+            scales: {
+                primary: axis('left', axes),
+                secondary: axis('right', false),
+                x: {
+                    type: 'category', display: axes, stacked: false, grid: {display: false},
+                    time: {tooltipFormat: 'LL'}, distribution: 'linear',
+                },
+            },
+            animation: {duration},
+            interaction: {mode: 'x', intersect: false},
+            plugins: {
+                legend: {display: legend},
+                tooltip: this.getSharedTooltipOptions(),
+                datalabels: {display: false, formatter: this.formatDoughnutDataLabel},
+            },
+        };
+    },
+
     /**
      * Apply Nextcloud theme colors to canvas-rendered Chart.js elements.
      *
@@ -1742,46 +1781,32 @@ OCA.Analytics.Visualization = {
      * @param {CanvasRenderingContext2D} ctx - Context of the canvas
      * @param {Object} jsondata - Chart data and configuration
      * @param {Object} chartOptions - Default chart options
+     * @param {Function} [onLegendChange] - Only an editable report tracks changes for saving.
+     * @return {Chart} Chart owned by the caller
      */
-    buildChart: function (ctx, jsondata, chartOptions) {
+    buildChart: function (ctx, jsondata, chartOptions, onLegendChange) {
         const defaultLegendClickHandler = Chart.defaults.plugins.legend.onClick;
         const pieDoughnutLegendClickHandler = Chart.controllers.doughnut.overrides.plugins.legend.onClick;
-        const newLegendClickHandler = function (e, legendItem, legend) {
+        const newLegendClickHandler = (e, legendItem, legend) => {
+            const chart = legend.chart;
+            const doughnut = chart.config.type === 'doughnut';
             if (legendItem.analyticsDatasetIndexes) {
-                OCA.Analytics.Visualization.toggleGroupedLegend(legendItem, legend.chart);
-                OCA.Analytics.Filter.syncChartLegendSelections();
-                return;
-            }
-            const index = legendItem.datasetIndex;
-            const type = legend.chart.config.type;
-
-            OCA.Analytics.unsavedChanges = true;
-            OCA.Analytics.Filter.toggleSaveButtonDisplay();
-
-            if (index === -1) {
-                if (type === 'doughnut') {
-                    for (let dataIndex = 0; dataIndex < legend.chart.data.labels.length; dataIndex++) {
-                        if (!legend.chart.getDataVisibility(dataIndex)) {
-                            legend.chart.toggleDataVisibility(dataIndex);
-                        }
-                    }
+                this.toggleGroupedLegend(legendItem, chart);
+            } else if (legendItem.datasetIndex === -1) {
+                if (doughnut) {
+                    chart.data.labels.forEach((_, index) => {
+                        if (!chart.getDataVisibility(index)) chart.toggleDataVisibility(index);
+                    });
                 } else {
-                    for (let datasetIndex = 0; datasetIndex < legend.chart.data.datasets.length; datasetIndex++) {
-                        legend.chart.setDatasetVisibility(datasetIndex, true);
-                    }
+                    chart.data.datasets.forEach((_, index) => chart.setDatasetVisibility(index, true));
                 }
-                legend.chart.update();
-                OCA.Analytics.Filter.syncChartLegendSelections();
-                return;
-            }
-
-            // Do the original logic
-            if (type === 'pie' || type === 'doughnut') {
-                pieDoughnutLegendClickHandler(e, legendItem, legend)
+                chart.update();
+            } else if (doughnut) {
+                pieDoughnutLegendClickHandler(e, legendItem, legend);
             } else {
                 defaultLegendClickHandler(e, legendItem, legend);
             }
-            OCA.Analytics.Filter.syncChartLegendSelections();
+            onLegendChange?.();
         };
 
         const defaultGenerateLabels = Chart.defaults.plugins.legend.labels.generateLabels;
@@ -1821,14 +1846,9 @@ OCA.Analytics.Visualization = {
             return labels;
         };
 
-        this.showElement('tableSeparatorContainer');
-        this.showElement('chartContainer');
-
-
         // store the full chart type for deriving the stacked attribute later
         // the general chart type is used for the chart from here on
-        let chartTypeFull;
-        jsondata.options.chart === '' ? chartTypeFull = 'column' : chartTypeFull = jsondata.options.chart;
+        const chartTypeFull = jsondata.options.chart || 'column';
         let chartType = chartTypeFull.replace(/St100$/, '').replace(/St$/, '');
         const guiState = OCA.Analytics.ChartOptions.getGuiState(jsondata.options.chartoptions);
 
@@ -1840,59 +1860,36 @@ OCA.Analytics.Visualization = {
             }
         }
 
-        // get the default settings for a chart
-        Chart.defaults.elements.line.borderWidth = 2;
-        Chart.defaults.elements.line.tension = 0.1;
-        Chart.defaults.elements.line.fill = false;
-        Chart.defaults.elements.point.radius = 0.5;
+        // Keep defaults local so widgets cannot alter another chart on the page.
         chartOptions.elements ??= {};
-        chartOptions.elements.point = {...chartOptions.elements.point, radius: 0.5};
+        chartOptions.elements.line = {borderWidth: 2, tension: 0.1, fill: false, ...chartOptions.elements.line};
+        chartOptions.elements.point = {radius: 0.5, ...chartOptions.elements.point};
 
         // convert the data array
         let [xAxisCategories, datasets] = this.convertDataToChartJsFormat(jsondata, chartType);
 
-        // show legend button only when useful with >1 dataset
-        datasets.length > 1 ? this.showElement('chartLegendContainer') : null;
-
-        // do the color magic
-        let colors = OCA.Analytics.Visualization.defaultColorPalette;
-        for (let i = 0; i < datasets.length; ++i) {
-            let j = i - (Math.floor(i / colors.length) * colors.length)
-
-            // in only one dataset is being shown, create a fancy gradient fill
-            if (datasets.length === 1 && chartType !== 'column' && chartType !== 'doughnut' && chartType !== 'funnel') {
-                const [r, g, b] = OCA.Analytics.Visualization.getHexToRgb(colors[j]);
-
-                datasets[0].backgroundColor = function (context) {
-                    const chart = context.chart;
-                    const {ctx, chartArea} = chart;
-                    let gradient = ctx.createLinearGradient(0, 0, 0, chart.height);
+        let userDatasetOptions = OCA.Analytics.Flexible.seriesOptions(jsondata.options.dataoptions);
+        const colors = [...this.defaultColorPalette];
+        const circular = chartType === 'doughnut' || chartType === 'funnel';
+        if (circular) {
+            userDatasetOptions.forEach((option, index) => {
+                if (option?.backgroundColor) colors[index] = option.backgroundColor;
+            });
+        }
+        datasets.forEach((dataset, index) => {
+            const color = colors[index % colors.length];
+            dataset.backgroundColor = dataset.borderColor = circular ? colors : color;
+            if (datasets.length === 1 && OCA.Analytics.chartTypeMapping[chartType] === 'line') {
+                const [r, g, b] = this.getHexToRgb(color);
+                dataset.backgroundColor = ({chart}) => {
+                    const gradient = chart.ctx.createLinearGradient(0, 0, 0, chart.height);
                     gradient.addColorStop(0, 'rgb(' + r + ',' + g + ',' + b + ')');
                     gradient.addColorStop(1, 'rgb(' + r + ',' + g + ',' + b + ',0)');
                     return gradient;
-                }
-                datasets[i].borderColor = colors[j];
-                Chart.defaults.elements.line.fill = true;
-            } else if (chartType === 'doughnut' || chartType === 'funnel') {
-                // special array handling for doughnuts
-                if (jsondata.options.dataoptions !== null && Object.keys(jsondata.options.dataoptions).length !== 0) {
-                    const arr = OCA.Analytics.Flexible.seriesOptions(jsondata.options.dataoptions);
-                    let index = 0;
-                    for (const obj of arr) {
-                        if (obj.backgroundColor) {
-                            colors[index] = obj.backgroundColor;
-                        }
-                        index++;
-                    }
-                }
-                datasets[i].backgroundColor = datasets[i].borderColor = colors;
-                Chart.defaults.elements.line.fill = false;
-            } else {
-                datasets[i].backgroundColor = colors[j];
-                Chart.defaults.elements.line.fill = false;
-                datasets[i].borderColor = colors[j];
+                };
+                chartOptions.elements.line.fill = true;
             }
-        }
+        });
 
         // derive the stacked or the stacked-100 option and adjust the data and options
         let stacked = chartTypeFull.endsWith('St') || chartTypeFull.endsWith('St100');
@@ -1906,15 +1903,14 @@ OCA.Analytics.Visualization = {
         }
 
         // overwrite some default chart options depending on the chart type
-        if (chartType === 'datetime') {
+        if (this.usesTimeAxis(chartType)) {
             chartOptions.scales['x'].type = 'time';
             chartOptions.scales['x'].distribution = 'linear';
-        } else if (chartType === 'area') {
-            chartOptions.scales['x'].type = 'time';
-            chartOptions.scales['x'].distribution = 'linear';
-            chartOptions.scales['primary'].stacked = true;
-            chartOptions.scales['x'].stacked = false; // area does not work otherwise
-            Chart.defaults.elements.line.fill = true;
+            if (chartType === 'area') {
+                chartOptions.scales.primary.stacked = true;
+                chartOptions.scales.x.stacked = false;
+                chartOptions.elements.line.fill = true;
+            }
         } else if (chartType === 'doughnut') {
             chartOptions.scales['x'].display = false;
             chartOptions.scales['primary'].display = chartOptions.scales['primary'].grid.display = false;
@@ -1923,7 +1919,7 @@ OCA.Analytics.Visualization = {
             chartOptions.rotation = -90;
             chartOptions.plugins.datalabels.display = true;
             chartOptions.plugins.datalabels.color = '#FFFFFF';
-            if (!OCA.Analytics.isPanorama) {
+            if (onLegendChange) {
                 // always show legend in report mode
                 chartOptions.plugins.legend.display = true;
             }
@@ -1947,7 +1943,7 @@ OCA.Analytics.Visualization = {
         chartOptions = OCA.Analytics.ChartOptions.compose(
             this.applyThemeToChartOptions(chartOptions, ctx.canvas),
             jsondata.options.chartoptions,
-            OCA.Analytics.Flexible.seriesOptions(jsondata.options.dataoptions)
+            userDatasetOptions
         );
 
         // keep chart-type specific behavior deterministic after composed options were applied
@@ -1982,8 +1978,7 @@ OCA.Analytics.Visualization = {
         // these are merged with the data array coming from the backend
         // e.g. assign one series to the secondary y-axis: '[{"yAxisID":"B"},{},{"yAxisID":"B"},{}]'
         // for doughnuts, no overwrites are allowed. Colors were taken care of before already
-        let userDatasetOptions = OCA.Analytics.Flexible.seriesOptions(jsondata.options.dataoptions);
-        if (userDatasetOptions !== '' && userDatasetOptions !== null && chartType !== 'doughnut') {
+        if (userDatasetOptions.length && chartType !== 'doughnut') {
             if (Array.isArray(userDatasetOptions) && userDatasetOptions.length > datasets.length) {
                 userDatasetOptions = userDatasetOptions.slice(0, datasets.length);
             }
@@ -2015,7 +2010,7 @@ OCA.Analytics.Visualization = {
             chartOptions.plugins.annotation = this.buildThresholdAnnotations(jsondata.thresholds, chartType);
         }
 
-        OCA.Analytics.chartObject = new Chart(ctx, {
+        const chart = new Chart(ctx, {
             plugins: [ChartDataLabels, {
                 id: 'analyticsChartData',
                 afterUpdate: chart => OCA.Analytics.Report?.updateChartDataAlternative?.(chart, jsondata),
@@ -2030,12 +2025,13 @@ OCA.Analytics.Visualization = {
 
         if (chartType === 'doughnut' && Array.isArray(userDatasetOptions)) {
             userDatasetOptions.forEach((option, index) => {
-                if (option?.hidden === true && OCA.Analytics.chartObject.getDataVisibility(index)) {
-                    OCA.Analytics.chartObject.toggleDataVisibility(index);
+                if (option?.hidden === true && chart.getDataVisibility(index)) {
+                    chart.toggleDataVisibility(index);
                 }
             });
-            OCA.Analytics.chartObject.update();
+            chart.update();
         }
+        return chart;
     },
 
     createAggregationDataset: function (dataset, mode, sourceIndex, hidden = false) {
@@ -2560,9 +2556,9 @@ OCA.Analytics.Visualization = {
                 annotation: false,
             },
             scales: {
-                x: {type: model === 'timeSeriesModel' || chartType === 'datetime' || chartType === 'area' ? 'time' : 'category',
-                    stacked, ticks: {maxTicksLimit: 6}, title: {display: model !== 'accountModel', text: reportData.header[categoryIndex]}},
-                primary: {type: 'linear', position: 'left', stacked, beginAtZero: true},
+                x: {type: model === 'timeSeriesModel' || this.usesTimeAxis(chartType) ? 'time' : 'category',
+                    stacked: stacked && chartType !== 'area', ticks: {maxTicksLimit: 6}, title: {display: model !== 'accountModel', text: reportData.header[categoryIndex]}},
+                primary: {type: 'linear', position: 'left', stacked: stacked || chartType === 'area', beginAtZero: true},
                 secondary: {type: 'linear', position: 'right', display: datasets.some(dataset => dataset.yAxisID === 'secondary'),
                     grid: {drawOnChartArea: false}},
             },
@@ -2632,6 +2628,45 @@ OCA.Analytics.Visualization = {
     // *************
     // *** backend ***
     // *************
+
+    prepareReportData: function (response) {
+        const data = {...response, options: {...response.options}};
+        data.options.chartoptions = OCA.Analytics.ChartOptions.parseAndNormalize(data.options.chartoptions);
+
+        data.options.dataoptions = OCA.Analytics.Flexible.parseDataOptions(data.options.dataoptions);
+
+        const parsedFilterOptions = OCA.Analytics.ChartOptions.safeParse(data.options.filteroptions, {});
+        data.options.filteroptions = (
+            parsedFilterOptions !== null
+            && typeof parsedFilterOptions === 'object'
+            && !Array.isArray(parsedFilterOptions)
+        ) ? parsedFilterOptions : {};
+
+        const parsedTableOptions = OCA.Analytics.ChartOptions.safeParse(data.options.tableoptions, {});
+        data.options.tableoptions = (parsedTableOptions !== null && typeof parsedTableOptions === 'object') ? parsedTableOptions : {};
+
+        // Keep server errors and empty results intact for buildReport's error/empty state.
+        if (String(data.error ?? 0) !== '0' || !Array.isArray(data.data) || data.data.length === 0) {
+            return data;
+        }
+
+        // Sorting, aggregation and date formatting can edit rows in place. Keep the cached response intact.
+        data.data = data.data.map(row => row.slice());
+        const processing = data.queryProcessing || {};
+        // Flexible queries can apply these operations in SQL/PHP. Do not repeat them in the browser.
+        if (!processing.backendProcessed || !processing.sorting) {
+            this.sortDates(data);
+        }
+        if (!processing.backendProcessed || !processing.timeAggregation) {
+            this.applyTimeAggregation(data);
+        }
+        if (!processing.backendProcessed || !processing.topN) {
+            this.applyTopN(data);
+        }
+
+        data.data = this.formatDates(data.data);
+        return data;
+    },
 
     /**
      * Sort rows by date using optional parser information.

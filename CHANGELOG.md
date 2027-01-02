@@ -3,43 +3,54 @@
 ## Unreleased
 
 ### Added
-- Reopen recently viewed reports, panoramas and datasets from the Analytics overview.
-- Choose a decimal comma or decimal point for numbers in local and external CSV files. Existing reports keep their current behavior. [#627](https://github.com/Rello/analytics/issues/627)
-- Administrators can enable all data sources or open Review to select individual sources for live reports and imports.
-- Administrators can compare live and stored report counts, review data loads and dataset sizes, and see when to contact support about unmatched records or missing dataset owners.
-- Full OCS API support for all app features.
-- Support for the Nextcloud Assistent Agent.
-- Enhance share audit log entries so administrators can filter sharing events on Nextcloud 36. [#630](https://github.com/Rello/analytics/pull/630) by @AndyScherzinger
+- Reopen recently viewed reports, Panoramas and datasets from the overview.
+- Choose a decimal comma or point for local and external CSV files. Existing reports keep their current settings. [#627](https://github.com/Rello/analytics/issues/627)
+- Let administrators choose which data sources are available for live reports and imports.
+- Show administrators report counts, data loads, dataset sizes and warnings about unmatched records or missing owners.
+- Show data source icons in admin settings and include their URLs in the OCS catalogue.
+- Create and update reports, datasets, data loads and Panoramas through the OCS API.
+- Add support for the Nextcloud Assistant Agent.
+- Let administrators filter Analytics sharing events in the Nextcloud 36 audit log. [#630](https://github.com/Rello/analytics/pull/630) by @AndyScherzinger
 
 ### Changed
-- The redesigned overview has search, larger favorites, single-line titles for recent items and a collapsible Quickstart bar. The New menu and introduction move from the sidebar to the overview.
-- Rename “Local” data sources to “Nextcloud Files” and capitalize “CSV” for both file and external sources.
-- Enhance value precision to ten decimal places in stored datasets.
+- Find items with overview search, browse larger favorites and collapse Quickstart. The overview now hosts the New menu and introduction.
+- Create reports in three steps with searchable templates, a column chart by default and a preview that follows the selected chart settings.
+- Insert variables with the `{ }` button in report headers, dataset names, manual entries, filters, thresholds, file paths and custom CSV columns.
+- Group linked reports and record counts in dataset settings and give the Assistant description more space.
+- Save or cancel changes to an automation’s schedule, column mapping and data source together.
+- Refresh the introduction and desktop layout, with consistent form fields, focus indicators and dialog controls.
+- Rename “Local” data sources to “Nextcloud Files” and use “CSV” consistently.
+- Store up to ten decimal places in classic datasets.
 - Update PhpSpreadsheet to 5.13.0 for spreadsheet import and formula fixes.
 
 ### Fixed
-- Wait for report changes to save before opening Overview or another item, and keep the report open if saving fails.
-- Keep each data load’s “Delete data before load” setting separate when switching loads or editing a schedule.
-- Run the originally selected data load after saving its column mapping and stop if the save fails.
-- Reject Panorama page updates through the OCS API that would leave filters pointing to removed reports.
-- Preserve decimal precision when loading CSV values and summing rows with the same dimensions.
-- Use the last column as the value when importing files into classic datasets and report any rows that failed to import.
-- Show the data source error or an empty state on the dashboard instead of a misleading zero.
+- Wait for reports and Panoramas to finish saving before leaving, keep failed edits open for retry and ignore late responses from the previous view.
+- Reveal the selected item in the sidebar when opening it from the overview and keep folders open after deletions.
+- Save template settings with the report, exclude folders from dataset choices and make new datasets searchable immediately.
+- Warn before replacing data, stop if the saved automation has changed and report the number of records deleted.
+- Keep existing rows when a replacement data load fails in a classic dataset.
+- Keep the Automation tab accessible by keyboard and show deletion jobs even when data sources fail to load.
+- Prevent duplicate runs within each start-of-day or end-of-day window.
+- Preserve decimal precision when importing CSV values and summing rows with the same dimensions.
+- Use the last column as the value in classic file imports and report rows that failed to import.
+- Keep the selected worksheet when a file path changes and flag missing sheets.
+- Preserve small percentages in spreadsheet imports. [#637](https://github.com/Rello/analytics/pull/637) by @monlex13
+- Resolve relative dates and quarters for date and datetime columns in flexible datasets.
+- Preserve Boolean values in flexible datasets so reports group and sort them correctly. [#636](https://github.com/Rello/analytics/pull/636) by @and910805
+- Compare thresholds against unrounded values in tables and KPIs and recognize decimal commas in notifications and chart lines.
+- Preserve multiline options in previews and keep selected CSV columns when the picker closes before loading.
+- Fit previews and data load simulations to the window and show a single Close button.
+- Show favorite Panoramas on the dashboard and keep dashboard charts independent of open reports.
+- Group dashboard data before limiting chart points and distinguish errors and empty results from zero values.
+- Reject OCS updates with unsupported schedules or Panorama filters that reference removed reports.
 - Include the Nextcloud installation path in report and Panorama links returned by the OCS API.
 - Correct the OpenAPI definition for flexible column names and dimensions without a default aggregation.
-- Reject unsupported schedules in the OCS API before changing a data load.
-- Associate data source fields with their labels so screen readers announce the field names.
-- Compare thresholds against unrounded values in tables and KPIs and recognize decimal commas in notifications and chart lines.
-- Align the widths of the Data sources and Usage sections in admin settings.
-- Preserve small percentages in spreadsheet imports. [#637](https://github.com/Rello/analytics/pull/637) by @monlex13
-- Prevent duplicate runs within each start-of-day or end-of-day window.
-- Preserve true values in flexible datasets so reports group and sort Boolean columns correctly. [#636](https://github.com/Rello/analytics/pull/636) by @and910805
 - Remove all Analytics data when deleting a user from the command line.
 - Redirect visitors to sign in when a public report link has been revoked.
-- Fit datasource previews and data load simulations to the window and show a single Close button.
-- Keep navigation sections and folders open when deleting a report with or without its dataset.
-- Align navigation icons in RTL layouts, preserve the start of long mixed-direction labels, and keep the mobile drawer fully visible.
-- Improve dark mode contrast for Quickstart labels and legends in gauge, doughnut, and grouped charts.
+- Associate data source fields with their labels so screen readers announce the field names.
+- Align the Data sources and Usage sections in admin settings.
+- Keep mobile navigation fully visible, align icons in right-to-left layouts and preserve the start of mixed-direction labels.
+- Improve dark mode contrast for Quickstart labels and legends in gauge, doughnut and grouped charts.
 - Correct the spelling of JavaScript in the app and public report pages. [#629](https://github.com/Rello/analytics/pull/629) by @rakekniven
 
 ## 7.3.0 - 2026-11-25

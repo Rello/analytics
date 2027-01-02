@@ -48,7 +48,7 @@ const dataloadName = 'csv';
     await waitForToastAndDismiss(page);
 
     steps.push('execute csv dataload simulation');
-    await clickFirst(page, ['#dataloadExecuteButton'], 'execute dataload');
+    await clickFirst(page, ['.dataloadItem:has([aria-expanded=true]) .dataloadTest'], 'execute dataload');
     await assertSimulationData(page, JSON.stringify([
       ['Germany', 83073100],
     ], null, 2));

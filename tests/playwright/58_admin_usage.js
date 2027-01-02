@@ -63,11 +63,18 @@ assert.equal(config.baseUrl, process.env.ANALYTICS_ISOLATED_URL, 'Use ./tests/ru
         assert.equal(data.storedReports, before.storedReports + 2);
         assert.equal(data.panoramas, before.panoramas + 1);
         assert.equal(data.datasets, before.datasets + 3);
-        assert.deepEqual(data.sources.find(s => s.id === 1), {id: 1, name: 'Nextcloud Files: CSV', live: 1, imports: 2, scheduled: 1});
+        const {icon, ...csv} = data.sources.find(s => s.id === 1);
+        assert.ok(icon.endsWith('/img/datasources/localcsv.svg'));
+        assert.deepEqual(csv, {id: 1, name: 'Nextcloud Files: CSV', live: 1, imports: 2, scheduled: 1});
         assert.ok(!data.sources.some(s => s.id === 0 || s.id === 2));
         assert.ok(!JSON.stringify(data).includes('private-source'));
         const ui = admin.locator('#analytics-admin-usage');
         await ui.locator('dl').waitFor();
+        const sourceRows = ui.locator('#analytics-usage-overview tbody tr');
+        const csvRow = sourceRows.filter({hasText: csv.name});
+        assert.deepEqual(await csvRow.locator('td').allTextContents(), [csv.name, '1', '2', '1']);
+        const csvIcon = csvRow.locator('td:first-child .analyticsDatasourceIcon[aria-hidden="true"]');
+        assert.ok((await csvIcon.evaluate(el => getComputedStyle(el).maskImage)).includes(icon));
         assert.deepEqual(await ui.locator('[data-total]').allTextContents(), [data.reports, data.panoramas, data.datasets].map(String));
         const breakdown = ui.locator('[data-total="reports"] + #analytics-report-breakdown');
         assert.equal(await breakdown.innerText(), (data.reports - data.storedReports) + ' live · ' + data.storedReports + ' using stored data');
@@ -104,11 +111,15 @@ assert.equal(config.baseUrl, process.env.ANALYTICS_ISOLATED_URL, 'Use ./tests/ru
         await createCapture(admin, config)('usage_mobile');
         assert.ok(await ui.evaluate(section => section.scrollWidth <= section.clientWidth));
         await admin.setViewportSize(config.viewport);
+        // Older usage responses omit the icon, even when the provider is no longer installed.
+        await admin.route(endpoint, route => route.fulfill({json: {...data, sources: [{...csv, id: 99, name: null}]}}));
         await admin.route(endpoint + '/datasets', route => route.fulfill({json: {
             datasets: [{...datasets[0], records: 5, ownerStatus: 'missing'}, {...datasets[1], records: 1, ownerStatus: 'unknown'}],
             unmatchedRecords: 2,
         }}));
         await admin.reload();
+        const unknown = sourceRows.getByText('Unknown source #99', {exact: true});
+        assert.match(await unknown.locator('.analyticsDatasourceIcon').evaluate(el => getComputedStyle(el).maskImage), /\/dataset\.svg/);
         await ui.locator('summary').click();
         await notice.waitFor();
         assert.match(await notice.innerText(), /Records without a matching dataset \(2\)/);

@@ -9,6 +9,7 @@
 namespace OCA\Analytics\Service;
 
 use OCA\Analytics\Db\DatasetMapper;
+use OCA\Analytics\Db\FlexibleStorageMapper;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IDateTimeFormatter;
 use Psr\Log\LoggerInterface;
@@ -22,7 +23,8 @@ class VariableService {
 		LoggerInterface    $logger,
 		DatasetMapper      $DatasetMapper,
 		IDateTimeFormatter $IDateTimeFormatter,
-		private ITimeFactory $time
+		private ITimeFactory $time,
+		private FlexibleStorageMapper $flexibleStorage
 	) {
 		$this->logger = $logger;
 		$this->DatasetMapper = $DatasetMapper;
@@ -56,6 +58,8 @@ class VariableService {
 	 */
 	public function replaceTextVariables($datasetMetadata) {
 		$fields = ['name', 'subheader'];
+		$datasetId = (int)(($datasetMetadata['item_type'] ?? '') === ShareService::SHARE_ITEM_TYPE_DATASET
+			? $datasetMetadata['id'] : ($datasetMetadata['dataset'] ?? 0));
 		$now = $this->time->now()->getTimestamp();
 		foreach ($fields as $field) {
 			isset($datasetMetadata[$field]) ? $name = $datasetMetadata[$field] : $name = '';
@@ -70,15 +74,13 @@ class VariableService {
 						$replace = $this->IDateTimeFormatter->formatTime($now, 'short');
 					} elseif ($match === '%now%') {
 						$replace = $now;
-					} elseif ($match === '%lastUpdateDate%') {
-						$timestamp = $this->DatasetMapper->getLastUpdate($datasetMetadata['dataset']);
-						$replace = $this->IDateTimeFormatter->formatDate($timestamp, 'short');
-					} elseif ($match === '%lastUpdateTime%') {
-						$timestamp = $this->DatasetMapper->getLastUpdate($datasetMetadata['dataset']);
-						$replace = $this->IDateTimeFormatter->formatTime($timestamp, 'short');
-					} elseif ($match === '%owner%') {
-						$owner = $this->DatasetMapper->getOwner($datasetMetadata['dataset']);
-						$replace = $owner;
+					} elseif ($datasetId > 0 && ($match === '%lastUpdateDate%' || $match === '%lastUpdateTime%')) {
+						$timestamp = $this->DatasetMapper->getLastUpdate($datasetId);
+						$replace = !$timestamp ? '' : ($match === '%lastUpdateDate%'
+							? $this->IDateTimeFormatter->formatDate($timestamp, 'short')
+							: $this->IDateTimeFormatter->formatTime($timestamp, 'short'));
+					} elseif ($datasetId > 0 && $match === '%owner%') {
+						$replace = $this->DatasetMapper->getOwner($datasetId);
 					}
 					if ($replace !== null) {
 						$datasetMetadata[$field] = preg_replace('/' . $match . '/', $replace, $datasetMetadata[$field]);
@@ -165,9 +167,10 @@ class VariableService {
 		if ($reportMetadata['filteroptions'] !== null) {
 			$filteroptions = json_decode($reportMetadata['filteroptions'], true);
 			if (isset($filteroptions['filter'])) {
+				$columns = $reportMetadata['columns'] ?? null;
 				foreach ($filteroptions['filter'] as $key => $value) {
 
-					// get the parsed filter
+					if (!is_string($value['value'] ?? null)) continue;
 					$parsed = $this->parseFilter($value['value']);
 					if (!$parsed) continue;
 
@@ -177,15 +180,18 @@ class VariableService {
 					if ($parsed['option'] === 'BETWEEN' || $filteroptions['filter'][$key]['option'] !== 'LT') {
 						$filteroptions['filter'][$key]['option'] = $parsed['option'];
 					}
-					
-					// if a parser is selected in the chart options, it should also be valid here automatically
-					if (isset($reportMetadata['chartoptions'])) {
-						$chartOptions = json_decode($reportMetadata['chartoptions'], true);
-						if (isset($chartOptions['scales']['xAxes']['time']['parser'])) {
-							$format = $chartOptions['scales']['xAxes']['time']['parser'];
-						}
+
+					$reference = $value['dimension'] ?? $key;
+					// Shared reports can arrive without a dataset descriptor.
+					if ($columns === null && str_starts_with((string)$reference, 'c_') && !empty($reportMetadata['dataset'])) {
+						$columns = $this->flexibleStorage->getColumns((int)$reportMetadata['dataset']);
 					}
-					$format = $this->parseFormat($value['value']);
+					$type = array_column($columns ?? [], 'type', 'ref')[$reference] ?? null;
+					$format = $this->parseFormat($value['value'], match ($type) {
+						'date' => 'Y-m-d',
+						'datetime' => DATE_ATOM,
+						default => 'Y-m-d H:i:s',
+					});
 
 					// translate commonly known X timestamp format to U for php
 					if ($format === 'X') $format = 'U';
@@ -347,12 +353,12 @@ class VariableService {
 	 * @param $filter
 	 * @return string
 	 */
-	private function parseFormat($filter) {
+	private function parseFormat($filter, string $default = 'Y-m-d H:i:s') {
 		preg_match_all("/(?<=\().*(?=\))/", $filter, $matches);
 		if (count($matches[0]) > 0) {
 			return $matches[0][0];
 		} else {
-			return 'Y-m-d H:i:s';
+			return $default;
 		}
 	}
 }

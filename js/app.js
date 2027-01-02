@@ -85,19 +85,6 @@ Object.assign(OCA.Analytics, {
     installedVersion: '',
     isNewObject: false,
 
-    // flexible mapping depending on type required by the used chart library
-    // Add in all js files!
-    chartTypeMapping: {
-        'datetime': 'line',
-        'column': 'bar',
-        'columnSt': 'bar', // map stacked type also to base type; needed in filter
-        'columnSt100': 'bar', // map stacked type also to base type; needed in filter
-        'area': 'line',
-        'line': 'line',
-        'doughnut': 'doughnut',
-        'funnel': 'funnel'
-    },
-
     /**
      * Build common request headers for backend calls
      */
@@ -140,6 +127,11 @@ Object.assign(OCA.Analytics.Core = {
      * Initialize navigation and register UI handlers
      */
     init: function () {
+        // Closing on focusout would move the next field between pointer down and click.
+        document.addEventListener('click', OCA.Analytics.Variables.closeOutside, true);
+        document.addEventListener('keyup', event => {
+            if (event.key === 'Tab') OCA.Analytics.Variables.closeOutside(event);
+        });
         // shared report?
         if (document.getElementById('sharingToken').value !== '') {
             document.getElementById('byAnalytics').classList.toggle('analyticsFullscreen');
@@ -372,8 +364,114 @@ Object.assign(OCA.Analytics.Translation = {
     }
 });
 
+OCA.Analytics.Variables = {
+    sequence: 0,
+    current: ['%currentDate%', '%currentTime%', '%now%'],
+    dates: ['%today%', '%yesterday%', '%last week%', '%last month%', '%current month%', '%current year%'],
+
+    report(name, subheader, hasDataset) {
+        const choices = () => hasDataset() ? [...this.current, '%lastUpdateDate%', '%lastUpdateTime%', '%owner%'] : this.current;
+        const help = t('analytics', 'Text variables are replaced when the report runs.');
+        this.attach(name, t('analytics', 'Insert a title variable'), choices, help);
+        this.attach(subheader, t('analytics', 'Insert a subheader variable'), choices, help);
+    },
+
+    dataset(input) {
+        this.attach(input, t('analytics', 'Insert a title variable'), this.current,
+            t('analytics', 'Text variables are replaced in the dataset list.'));
+    },
+
+    dimension(input) {
+        this.attach(input, t('analytics', 'Insert a dimension variable'), this.current,
+            t('analytics', 'Text variables are replaced when the data is added.'));
+    },
+
+    threshold(input) {
+        this.attach(input, t('analytics', 'Use a date variable'),
+            ['%today%', '%next day%', '%next 2 days%', '%yesterday%', '%current week%', '%current month%'],
+            t('analytics', 'Use a relative date as the threshold value (YYYY-MM-DD).'), true);
+    },
+
+    filter(input) {
+        this.attach(input, t('analytics', 'Use a date variable'),
+            [...this.dates, '%last2months%', '%current quarter%', '%last quarter%'],
+            t('analytics', 'Dates use “greater than” unless you select “less than”. Quarters match the whole quarter.'), true);
+    },
+
+    file(input) {
+        this.attach(input, t('analytics', 'Insert a file name variable'),
+            this.dates.map(date => date + '(Y-m-d)'),
+            t('analytics', 'Edit the path here and insert a date in the file name. The date is resolved when the file is read.'));
+    },
+
+    closeOutside(event) {
+        for (const toggle of document.querySelectorAll('.analyticsVariableToggle[aria-expanded="true"]')) {
+            if (!toggle.closest('.analyticsVariableField').contains(event.target)) {
+                toggle.setAttribute('aria-expanded', 'false');
+                document.getElementById(toggle.getAttribute('aria-controls')).hidden = true;
+            }
+        }
+    },
+
+    // Headers, dimensions and paths support embedded text. Date comparisons
+    // and custom CSV columns are parsed as a single expression.
+    attach(input, label, choices, help, wholeValue = false) {
+        const field = document.getElementById('templateVariableField').content.firstElementChild.cloneNode(true);
+        const toggle = field.querySelector('button');
+        const panel = field.querySelector('.analyticsVariables');
+        panel.id = 'analyticsVariables-' + ++this.sequence;
+        toggle.setAttribute('aria-controls', panel.id);
+        toggle.setAttribute('aria-label', label);
+        toggle.title = label;
+        panel.querySelector('small').textContent = help;
+        const focused = document.activeElement === input;
+        input.replaceWith(field);
+        toggle.before(input);
+        if (focused) input.focus({preventScroll: true});
+
+        const show = open => {
+            if (open) {
+                panel.querySelectorAll('button').forEach(button => button.remove());
+                for (const token of typeof choices === 'function' ? choices() : choices) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = token;
+                    if (token === '%now%') {
+                        button.title = t('analytics', 'Unix timestamp');
+                    }
+                    panel.append(button);
+                }
+            }
+            panel.hidden = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+        };
+        toggle.addEventListener('click', () => {
+            show(panel.hidden);
+            if (!panel.hidden && input.dataset.type === 'filePicker') input.focus();
+        });
+        field.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.target === input) show(false);
+            if (event.key === 'Escape' && !panel.hidden) {
+                event.preventDefault();
+                event.stopPropagation();
+                show(false);
+                toggle.focus();
+            }
+        });
+        panel.addEventListener('click', event => {
+            if (!event.target.matches('button')) return;
+            if (wholeValue) input.value = event.target.textContent;
+            else input.setRangeText(event.target.textContent, input.selectionStart, input.selectionEnd, 'end');
+            show(false);
+            input.focus();
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+        });
+    },
+};
+
 OCA.Analytics.Datasource = OCA.Analytics.Datasource || {};
-Object.assign(OCA.Analytics.Datasource = {
+Object.assign(OCA.Analytics.Datasource, {
     registeredDatasourceLoading: false,
     metadataCache: new Map(),
     metadataRequests: new Map(),
@@ -501,24 +599,14 @@ Object.assign(OCA.Analytics.Datasource = {
             console.error('Could not load registered data sources', error);
             OCA.Analytics.Datasource.registeredDatasourceLoading = false;
             OCA.Analytics.Datasource.fillDropdown(target, OCA.Analytics.datasources, false);
+            document.dispatchEvent(new CustomEvent('analytics:registeredDatasourcesLoaded'));
             return;
         }
 
-        OCA.Analytics.datasources.datasources = Object.assign(
-            {},
-            OCA.Analytics.datasources.datasources,
-            data.datasources
-        );
-        OCA.Analytics.datasources.options = Object.assign(
-            {},
-            OCA.Analytics.datasources.options,
-            data.options
-        );
-        OCA.Analytics.datasources.reportTemplates = Object.assign(
-            {},
-            OCA.Analytics.datasources.reportTemplates,
-            data.reportTemplates
-        );
+        const catalogue = OCA.Analytics.datasources;
+        for (const key of ['datasources', 'options', 'reportTemplates', 'icons']) {
+            catalogue[key] = Object.assign({}, catalogue[key], data[key]);
+        }
         OCA.Analytics.Datasource.registeredDatasourceLoading = false;
         OCA.Analytics.Datasource.fillDropdown(target, OCA.Analytics.datasources, false);
         document.dispatchEvent(new CustomEvent('analytics:registeredDatasourcesLoaded'));
@@ -543,9 +631,10 @@ Object.assign(OCA.Analytics.Datasource = {
     /**
      * Generate configuration form for the selected data source
      */
-    buildDatasourceRelatedForm: function (datasource, showPreview = false) {
+    buildDatasourceRelatedForm: function (datasource, showPreview = false, {stacked = false, sectionContainer} = {}) {
         let template = OCA.Analytics.datasources.options[datasource];
         let form = document.createElement('div');
+        let container = form;
         let insideSection = false;
         form.id = 'dataSourceOptions';
 
@@ -558,14 +647,23 @@ Object.assign(OCA.Analytics.Datasource = {
             return form;
         }
 
-        // create a hidden dummy for the data source type
-        form.appendChild(OCA.Analytics.Datasource.buildOptionHidden('dataSourceType', datasource));
-
         for (let templateOption of template) {
             // loop all options of the data source template and create the input form
 
             // if it is a section, we don´t need the usual labels
             if (templateOption.type === 'section') {
+                if (stacked && sectionContainer) {
+                    container = sectionContainer(templateOption);
+                    continue;
+                }
+                if (stacked) {
+                    container = document.createElement('details');
+                    const summary = document.createElement('summary');
+                    summary.textContent = templateOption.name;
+                    container.append(summary);
+                    form.append(container);
+                    continue;
+                }
                 let tableRow = OCA.Analytics.Datasource.buildOptionsSection(templateOption);
                 form.appendChild(tableRow);
                 insideSection = true;
@@ -574,7 +672,7 @@ Object.assign(OCA.Analytics.Datasource = {
 
             // create the label column
             let tableRow = document.createElement('div');
-            tableRow.style.display = insideSection === false ? 'table-row' : 'none';
+            if (!stacked) tableRow.style.display = insideSection ? 'none' : 'table-row';
             const label = document.createElement('label');
             label.htmlFor = templateOption.id;
             label.style.display = 'table-cell';
@@ -596,24 +694,26 @@ Object.assign(OCA.Analytics.Datasource = {
                         form.querySelector('#link').addEventListener('change', () => OCA.Analytics.Datasource.loadSheetOptions(input));
                     }
                 } else if (templateOption.type === 'filePicker') {
-                    input.addEventListener('click', OCA.Analytics.Datasource.handleFilepicker);
+                    input.addEventListener('click', () => {
+                        // Allow caret placement while editing a variable in the path.
+                        if (!input.parentElement.querySelector('.analyticsVariableToggle[aria-expanded="true"]')) {
+                            OCA.Analytics.Datasource.handleFilepicker(input, Number(datasource));
+                        }
+                    });
                 } else if (templateOption.type === 'columnPicker') {
-                    input.addEventListener('click', OCA.Analytics.Datasource.handleColumnPicker);
+                    input.addEventListener('click', () => OCA.Analytics.Datasource.handleColumnPicker(form, Number(datasource), input));
                 }
-            }
-            if (templateOption.allowTextVariables === true) {
-                infoColumn.classList.add('datasourceTextVariableCell');
-                infoColumn.appendChild(OCA.Analytics.Datasource.buildTextVariableButton(input));
             }
             if (templateOption.id === 'path' && [6, 8].includes(Number(datasource))) {
                 const picker = document.importNode(document.getElementById('templateJsonPickerButton').content, true);
                 picker.querySelector('button').addEventListener('click', () => OCA.Analytics.JsonPicker.open(form, datasource, input));
                 infoColumn.appendChild(picker);
             }
-            form.appendChild(tableRow);
+            container.appendChild(tableRow);
             tableRow.appendChild(label);
             tableRow.appendChild(input);
             tableRow.appendChild(infoColumn);
+            if (templateOption.allowTextVariables === true) OCA.Analytics.Variables.file(input);
         }
         if (showPreview) {
             const preview = document.importNode(document.getElementById('templateDatasourcePreviewButton').content, true);
@@ -623,14 +723,32 @@ Object.assign(OCA.Analytics.Datasource = {
         return form;
     },
 
+    readOptions(container, excludedTypes = []) {
+        const options = {};
+        for (const field of container.querySelectorAll('input[id], select[id], textarea[id]')) {
+            if (field.id && !excludedTypes.includes(field.dataset.type)) options[field.id] = field.value;
+        }
+        return options;
+    },
+
+    fillOptions(container, options, escaped = true) {
+        for (const field of container.querySelectorAll('input[id], select[id], textarea[id]')) {
+            if (!Object.hasOwn(options, field.id)) continue;
+            const raw = String(options[field.id] ?? '');
+            const value = escaped ? OCA.Analytics.Visualization.unescapeHtml(raw) : raw;
+            if (field.dataset.type === 'sheetPicker' && value) field.add(new Option(value, value));
+            field.value = value;
+            if (field.type === 'checkbox') field.checked = true;
+        }
+        const sheet = container.querySelector('[data-type="sheetPicker"]');
+        if (sheet) this.loadSheetOptions(sheet);
+    },
+
     /**
      * Preview the current datasource settings without saving the report.
      */
     preview: async function (form, datasource) {
-        const options = {};
-        for (const input of form.querySelectorAll('input, select')) {
-            if (input.id !== 'dataSourceType') options[input.id] = input.value;
-        }
+        const options = this.readOptions(form);
         const controller = new AbortController();
         const dialog = OCA.Analytics.Notification.htmlDialogInitiate(
             t('analytics', 'Data preview'), null, {closeOnly: true}
@@ -712,60 +830,41 @@ Object.assign(OCA.Analytics.Datasource = {
      * Fill the sheet dropdown from the selected workbook.
      */
     loadSheetOptions: async function (input) {
-        const path = input.closest('#dataSourceOptions').querySelector('#link').value.trim();
+        const link = input.closest('#dataSourceOptions').querySelector('#link');
+        const path = link.value.trim();
         if (path === input.dataset.loadedSheetPath) return;
-
+        input._sheetRequest?.abort();
         input.dataset.loadedSheetPath = path;
-        const savedValue = input.dataset.pendingValue || '';
-        delete input.dataset.pendingValue;
-        const blankOption = document.createElement('option');
-        blankOption.value = '';
-        blankOption.textContent = t('analytics', 'Please select');
-        input.replaceChildren(blankOption);
+
+        // A save during refresh must still submit the selected sheet, never the active sheet by default.
+        const selected = input.value;
+        input.replaceChildren(new Option(t('analytics', 'Please select'), ''));
+        if (selected) input.add(new Option(selected, selected, false, true));
         if (!path) return;
 
+        const controller = new AbortController();
+        input._sheetRequest = controller;
         try {
             const url = OC.generateUrl('apps/analytics/datasource/spreadsheet/sheets')
                 + '?' + new URLSearchParams({link: path});
-            const response = await fetch(url, {headers: OCA.Analytics.headers()});
+            const response = await fetch(url, {headers: OCA.Analytics.headers(), signal: controller.signal});
             if (!response.ok) throw new Error('Could not list spreadsheet sheets');
-            const data = await response.json();
-            if (input.closest('#dataSourceOptions')?.querySelector('#link')?.value.trim() !== path) return;
-            for (const name of data.sheets) {
-                const option = document.createElement('option');
-                option.value = name;
-                option.textContent = name;
-                input.appendChild(option);
+            const {sheets} = await response.json();
+            if (controller.signal.aborted) return;
+            if (link.value.trim() !== path || !Array.isArray(sheets)) {
+                delete input.dataset.loadedSheetPath;
+                return;
             }
-            if (savedValue && !data.sheets.includes(savedValue)) {
-                const option = document.createElement('option');
-                option.value = savedValue;
-                option.textContent = savedValue;
-                input.appendChild(option);
+            const current = input.value;
+            input.options.length = 1;
+            for (const name of sheets) input.add(new Option(name, name));
+            if (current && !sheets.includes(current)) {
+                input.add(new Option(t('analytics', '{sheet} (unavailable)', {sheet: current}), current));
             }
-            input.value = savedValue;
+            input.value = current;
         } catch (error) {
-            if (input.closest('#dataSourceOptions')?.querySelector('#link')?.value.trim() !== path) return;
-            if (savedValue) {
-                const option = document.createElement('option');
-                option.value = savedValue;
-                option.textContent = savedValue;
-                input.appendChild(option);
-                input.value = savedValue;
-            }
-            if (input.dataset.loadedSheetPath === path) delete input.dataset.loadedSheetPath;
+            if (!controller.signal.aborted) delete input.dataset.loadedSheetPath;
         }
-    },
-
-    /**
-     * Create hidden form field used for options
-     */
-    buildOptionHidden: function (id, value) {
-        let dataSourceType = document.createElement('input');
-        dataSourceType.hidden = true;
-        dataSourceType.id = id;
-        dataSourceType.innerText = value;
-        return dataSourceType;
     },
 
     /**
@@ -787,59 +886,6 @@ Object.assign(OCA.Analytics.Datasource = {
             input.autocomplete = 'off';
         }
         return input;
-    },
-
-    /**
-     * Create an opt-in button for editing an option without triggering its primary action
-     */
-    buildTextVariableButton: function (input) {
-        let button = document.createElement('button');
-        button.type = 'button';
-        button.classList.add('icon', 'icon-rename', 'datasourceTextVariableEdit');
-        button.title = t('analytics', 'Edit text variables');
-        button.setAttribute('aria-label', t('analytics', 'Edit text variables'));
-        button.addEventListener('click', function (event) {
-            event.preventDefault();
-            event.stopPropagation();
-            OCA.Analytics.Datasource.handleTextVariableEditor(input);
-        });
-        return button;
-    },
-
-    /**
-     * Open an editor for datasource options which support text variables
-     */
-    handleTextVariableEditor: function (sourceInput) {
-        OCA.Analytics.Notification.htmlDialogInitiate(
-            t('analytics', 'Edit file name'),
-            function () {
-                sourceInput.value = document.getElementById('datasourceTextVariableValue').value;
-                OCA.Analytics.Notification.dialogClose();
-            }
-        );
-
-        let editor = document.createElement('div');
-        let label = document.createElement('label');
-        label.htmlFor = 'datasourceTextVariableValue';
-        label.textContent = t('analytics', 'File name');
-        let input = document.createElement('input');
-        input.id = 'datasourceTextVariableValue';
-        input.type = 'text';
-        input.value = sourceInput.value;
-        input.style.width = '100%';
-
-        editor.appendChild(label);
-        editor.appendChild(input);
-
-        OCA.Analytics.Notification.htmlDialogUpdate(
-            editor,
-            // TRANSLATORS: {linkstart} and {linkend} wrap the documentation link. Preserve the text-variable syntax and any <br> tags in this guidance.
-            t('analytics', 'Keep the selected path and replace parts of the file name with text variables, for example report_%today%(Y-m-d).csv. The variable is resolved when the data load runs. See the {linkstart}Wiki{linkend}.')
-                .replace('{linkstart}', '<a href="https://github.com/Rello/analytics/wiki/Filter,-chart-options-&-drilldown#text-variables" target="_blank" rel="noreferrer noopener">')
-                .replace('{linkend}', '</a>')
-        );
-        input.focus();
-        input.select();
     },
 
     /**
@@ -1136,52 +1182,44 @@ Object.assign(OCA.Analytics.Datasource = {
     /**
      * Request data preview and show column picker dialog
      */
-    handleColumnPicker: function () {
-        OCA.Analytics.Notification.htmlDialogInitiate(
+    handleColumnPicker: async function (form, source, input) {
+        const controller = new AbortController();
+        const dialog = OCA.Analytics.Notification.htmlDialogInitiate(
             t('analytics', 'Column Picker'),
-            OCA.Analytics.Datasource.processColumnPickerDialog
+            () => this.processColumnPickerDialog(dialog, input)
         );
-
-        // Get the values from all input fields but not the column picker
-        // they are used to get the data from the data source
-        let option = {};
-        let inputFields = document.querySelectorAll('#dataSourceOptions input, #dataSourceOptions select');
-        for (let inputField of inputFields) {
-            if (inputField.dataset.type !== 'columnPicker') option[inputField.id] = inputField.value;
-        }
-
-        let requestUrl = OC.generateUrl('apps/analytics/data');
-        fetch(requestUrl, {
-            method: 'POST',
-            headers: OCA.Analytics.headers(),
-            body: JSON.stringify({
-                type: parseInt(document.getElementById('dataSourceType').innerText),
-                options: JSON.stringify(option),
-            })
-        })
-            .then(response => {
-                if (!response.ok && response.status !== 400) throw new Error('Network response was not ok');
-                return response.json();
-            })
-            .then(data => {
-                if (typeof data.error === 'string' && data.error && data.error !== '0') {
-                    OCA.Analytics.Notification.notification('error', data.error);
-                    OCA.Analytics.Notification.dialogClose();
-                    return;
-                }
-                OCA.Analytics.Datasource.createColumnPickerContent(data);
-            })
-            .catch(error => {
-                // stop if the file link is missing
-                OCA.Analytics.Notification.notification('error', t('analytics', 'Parameter missing'));
-                OCA.Analytics.Notification.dialogClose();
+        dialog._analyticsDialogCleanup = () => controller.abort();
+        const apply = dialog.querySelector('#analyticsDialogBtnGo');
+        apply.disabled = true;
+        const options = this.readOptions(form, ['columnPicker']);
+        try {
+            const response = await fetch(OC.generateUrl('apps/analytics/data'), {
+                method: 'POST',
+                headers: OCA.Analytics.headers(),
+                signal: controller.signal,
+                body: JSON.stringify({type: source, options: JSON.stringify(options)})
             });
+            const data = await response.json();
+            if (controller.signal.aborted) return;
+            if (!response.ok || (data.error && String(data.error) !== '0')) {
+                OCA.Analytics.Notification.notification('error', data.error || t('analytics', 'Parameter missing'));
+                OCA.Analytics.Notification.dialogClose();
+                return;
+            }
+            if (!Array.isArray(data.header) || !data.header.length) throw new Error('Missing columns');
+            this.createColumnPickerContent(data, source, input.value);
+            apply.disabled = false;
+        } catch (error) {
+            if (controller.signal.aborted) return;
+            OCA.Analytics.Notification.notification('error', t('analytics', 'Parameter missing'));
+            OCA.Analytics.Notification.dialogClose();
+        }
     },
 
     /**
      * Render the column picker list from provided data
      */
-    createColumnPickerContent: function (data) {
+    createColumnPickerContent: function (data, source, selection) {
         const previewRow = Array.isArray(data.data) && Array.isArray(data.data[0])
             ? data.data[0]
             : [];
@@ -1196,7 +1234,7 @@ Object.assign(OCA.Analytics.Datasource = {
             };
         });
 
-        const selectionTokens = document.querySelector('[data-type="columnPicker"]').value
+        const selectionTokens = selection
             .split(',')
             .map(str => str.trim())
             .filter(str => str !== '');
@@ -1232,23 +1270,22 @@ Object.assign(OCA.Analytics.Datasource = {
                 const columnId = parseInt(token, 10);
                 const item = items.find(item => item.id === columnId);
                 if (item !== undefined && !renderedColumnIds.includes(columnId)) {
-                    list.appendChild(OCA.Analytics.Datasource.buildColumnPickerRow(item));
+                    list.appendChild(this.buildColumnPickerRow(item, source));
                     renderedColumnIds.push(columnId);
                 }
             } else {
-                list.appendChild(OCA.Analytics.Datasource.buildColumnPickerRow({
+                list.appendChild(this.buildColumnPickerRow({
                     id: 'fixedColumn',
                     name: t('analytics', 'Custom Column'),
                     text: token,
                     checked: true,
-                    contenteditable: true,
                     customColumn: true
-                }));
+                }, source));
             }
         });
         items.forEach((item) => {
             if (!renderedColumnIds.includes(item.id)) {
-                list.appendChild(OCA.Analytics.Datasource.buildColumnPickerRow(item));
+                list.appendChild(this.buildColumnPickerRow(item, source));
             }
         });
 
@@ -1259,7 +1296,7 @@ Object.assign(OCA.Analytics.Datasource = {
         button.style.paddingLeft = '25px';
         button.classList.add('icon-add', 'sidebarPointer');
         button.id = 'addColumnButton';
-        button.addEventListener('click', OCA.Analytics.Datasource.addFixedColumn);
+        button.addEventListener('click', () => this.addFixedColumn(list, source));
 
         const content = document.createDocumentFragment();
         content.appendChild(list);
@@ -1279,23 +1316,21 @@ Object.assign(OCA.Analytics.Datasource = {
     /**
      * Append a new custom column to the picker
      */
-    addFixedColumn: function () {
-        const sortableList = document.querySelector("#analyticsDialogContent > #sortable-list");
+    addFixedColumn: function (sortableList, source) {
         const item = {
             id: 'fixedColumn',
             name: t('analytics', 'Custom Column'),
             text: 'new',
             checked: true,
-            contenteditable: true,
             customColumn: true
         }
-        sortableList.appendChild(OCA.Analytics.Datasource.buildColumnPickerRow(item));
+        sortableList.appendChild(this.buildColumnPickerRow(item, source));
     },
 
     /**
      * Build a draggable list row for the column picker
      */
-    buildColumnPickerRow: function (item) {
+    buildColumnPickerRow: function (item, source) {
         const li = document.createElement("li");
         li.style.display = 'flex';
         li.style.alignItems = 'center';
@@ -1317,24 +1352,33 @@ Object.assign(OCA.Analytics.Datasource = {
         const span = document.createElement("span");
         span.textContent = item.name;
         span.style.marginLeft = '10px';
-        const spanContent = document.createElement("span");
-        spanContent.textContent = item.text;
-        spanContent.style.marginLeft = '10px';
-        spanContent.style.color = 'var(--color-text-maxcontrast)';
-        item.contenteditable === true ? spanContent.contentEditable = 'true' : false;
-        li.appendChild(gripLines);
-        li.appendChild(checkbox);
-        li.appendChild(span);
-        li.appendChild(spanContent);
+        li.append(gripLines, checkbox, span);
+        if (item.customColumn) {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = item.text;
+            input.setAttribute('aria-label', item.name);
+            li.append(input);
+            if ([OCA.Analytics.TYPE_INTERNAL_FILE, OCA.Analytics.TYPE_EXTERNAL_FILE].includes(source)) {
+                OCA.Analytics.Variables.attach(input, t('analytics', 'Use a date variable'), OCA.Analytics.Variables.dates,
+                    t('analytics', 'Use a relative date as the column value.'), true);
+            }
+        } else {
+            const preview = document.createElement('span');
+            preview.textContent = item.text;
+            preview.style.marginLeft = '10px';
+            preview.style.color = 'var(--color-text-maxcontrast)';
+            li.append(preview);
+        }
         return li;
     },
 
     /**
      * Collect chosen columns from the picker dialog
      */
-    processColumnPickerDialog: function () {
+    processColumnPickerDialog: function (dialog, input) {
         //get the list and sequence of the selected items
-        const checkboxList = document.querySelectorAll('#sortable-list input[type="checkbox"]');
+        const checkboxList = dialog.querySelectorAll('#sortable-list input[type="checkbox"]');
         const checkboxIds = [];
 
         checkboxList.forEach(function (checkbox) {
@@ -1342,24 +1386,21 @@ Object.assign(OCA.Analytics.Datasource = {
 
             // if it is a custom column, the entered text has to be used as id
             if (id === 'fixedColumn') {
-                const li = checkbox.closest('li');
-                const secondSpan = li.querySelector('span[contenteditable]');
-                id = secondSpan.textContent;
+                id = checkbox.closest('li').querySelector('input[type="text"]').value;
             }
             if (checkbox.checked) {
                 checkboxIds.push(id);
             }
         });
-        document.querySelector('[data-type="columnPicker"]').value = checkboxIds;
+        input.value = checkboxIds.join(',');
+        input.dispatchEvent(new Event('change', {bubbles: true}));
         OCA.Analytics.Notification.dialogClose();
     },
 
     /**
      * Open a file picker dialog for selecting a file path
      */
-    handleFilepicker: function () {
-        let type = parseInt(document.getElementById('dataSourceType').innerText);
-
+    handleFilepicker: function (input, type) {
         let mime;
         if (type === OCA.Analytics.TYPE_INTERNAL_FILE) {
             mime = ['text/csv', 'text/plain'];
@@ -1371,7 +1412,6 @@ Object.assign(OCA.Analytics.Datasource = {
         OC.dialogs.filepicker(
             t('analytics', 'Select file'),
             function (path) {
-                const input = document.querySelector('[data-type="filePicker"]');
                 input.value = path;
                 input.dispatchEvent(new Event('change'));
             },
@@ -1840,14 +1880,6 @@ Object.assign(OCA.Analytics.Threshold = {
                     }
                 }
             });
-    },
-
-    handleThresholdHint: function () {
-        let guidance = t('analytics', 'Text variables can be used to evaluate a date value.<br>For example %today% can be used to highlight the data of today.<br>Operator and value are not relevant in this case.');
-        let text = '%today%<br>' +
-            '%next day%<br>' +
-            '%next 2 days% (in 2 days)';
-        OCA.Analytics.Notification.info(t('analytics', 'Text variables'), text, guidance);
     },
 
     handleThresholdCreateButton: function () {

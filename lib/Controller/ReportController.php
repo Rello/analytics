@@ -64,10 +64,10 @@ class ReportController extends Controller
      * @return DataResponse
      */
     #[NoAdminRequired]
-    public function create($name, $subheader, int $parent, int $type, int $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value, $addReport = null)
+    public function create($name, $subheader, int $parent, int $type, int $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value, $addReport = null, array $options = [])
     {
         try {
-            return new DataResponse($this->ReportService->create($name, $subheader, $parent, $type, $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value, $addReport));
+            return new DataResponse($this->ReportService->create($name, $subheader, $parent, $type, $dataset, $link, $visualization, $chart, $dimension1, $dimension2, $value, $addReport, $options));
         } catch (\InvalidArgumentException $e) {
             return new DataResponse(['error' => $e->getMessage()], 400);
         }

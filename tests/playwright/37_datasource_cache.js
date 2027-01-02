@@ -38,6 +38,9 @@ const config = buildScenarioConfig('37');
                 fail = false;
                 await source.loadMetadata('/cache-failure');
                 const retryCalls = calls;
+                const previous = OCA.Analytics.datasets;
+                const invalidListRejected = await OCA.Analytics.Report.Backend.getDatasetDefinitions().then(() => false, () => true);
+                const preserved = invalidListRejected && OCA.Analytics.datasets === previous;
                 const select = document.createElement('select');
                 select.id = 'cache-test-select';
                 document.body.append(select);
@@ -48,19 +51,32 @@ const config = buildScenarioConfig('37');
                 document.body.append(replacement);
                 const staleResult = await loading;
                 replacement.remove();
-                return {sharedCalls, expiredCalls, failureCached, retryCalls, staleResult,
+                OCA.Analytics.datasources = {datasources: {}, options: {}, reportTemplates: {}, icons: {3: '/github.svg'}};
+                await source.loadRegisteredDatasources(select.id);
+                const fallback = source.getIcon(99);
+                payload.icons = {99: '/tables.svg'};
+                source.metadataCache.delete(OC.generateUrl('apps/analytics/datasource/registered'));
+                await source.loadRegisteredDatasources(select.id);
+                const icon = source.createIcon(99);
+                document.body.append(icon);
+                const mask = getComputedStyle(icon).maskImage;
+                icon.remove();
+                return {preserved, sharedCalls, expiredCalls, failureCached, retryCalls, staleResult,
+                    legacyIcon: fallback.endsWith('/dataset.svg'), ownIcon: source.getIcon(3),
+                    registeredIcon: mask.includes('/tables.svg'), decorative: icon.getAttribute('aria-hidden'),
                     copies: second.options[99][0].id === 'table' && cached.options[99][0].id === 'table'};
             } finally {
                 window.fetch = originalFetch;
             }
         });
-        assert.deepEqual(result, {sharedCalls: 1, expiredCalls: 2, failureCached: false,
-            retryCalls: 4, staleResult: false, copies: true});
+        assert.deepEqual(result, {preserved: true, sharedCalls: 1, expiredCalls: 2, failureCached: false,
+            retryCalls: 4, staleResult: false, copies: true,
+            legacyIcon: true, ownIcon: '/github.svg', registeredIcon: true, decorative: 'true'});
         await page.reload();
         await page.waitForFunction(() => !!window.OCA?.Analytics?.Datasource?.metadataCache);
         assert.equal(await page.evaluate(() => OCA.Analytics.Datasource.metadataCache.has('/cache-test')), false);
         await assertNoPageErrors(page);
-        console.log('PASS: cache reuse, concurrent requests, isolated copies, expiry, failure retry, stale dropdown and reload');
+        console.log('PASS: cache reuse, concurrent requests, isolated copies, expiry, failure retry, stale dropdown, datasource icons and reload');
     } finally {
         await browser.close();
     }

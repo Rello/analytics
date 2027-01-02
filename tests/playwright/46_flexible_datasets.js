@@ -15,6 +15,7 @@ const {
   buildUniqueName,
   createCapture,
   ensureAnalyticsLoaded,
+  openReportBasicSettings,
 } = require('./common');
 
 const config = buildScenarioConfig('46');
@@ -36,6 +37,40 @@ async function assertStoredSales(page, datasetId, columns, expected) {
   assert.ok(recordIds.every(id => Number.isSafeInteger(id) && id > 0));
   assert.equal(new Set(recordIds).size, expected.length);
   return rows.map(row => row.id);
+}
+
+async function assertRelativeDateFilters(page) {
+  const dataset = await fixtureApi(page, 'dataset/flexible', 'POST', {
+    name: buildUniqueName('Typed dates'),
+    columns: [
+      {name: 'Day', role: 'dimension', type: 'date'},
+      {name: 'Time', role: 'dimension', type: 'datetime'},
+      {name: 'Value', role: 'measure', type: 'decimal'},
+    ],
+  });
+  const id = await trackFixture(page, 'dataset', dataset.id);
+  const [day, time, amount] = dataset.columns.map(column => column.ref);
+  await fixtureApi(page, 'dataset/' + id + '/records', 'POST', {
+    schemaVersion: dataset.schemaVersion,
+    records: ['2000-01-01', '2099-01-01'].map((date, index) => ({
+      values: {[day]: date, [time]: date + 'T12:00:00Z', [amount]: index + 1},
+    })),
+  });
+  const reportId = await trackFixture(page, 'report', await fixtureApi(page, 'report', 'POST', {
+    name: buildUniqueName('Typed dates report'), parent: 0, subheader: '', dataset: id, type: 2,
+    link: '{}', visualization: 'table', chart: 'column', dimension1: '', dimension2: '', value: '',
+  }));
+  for (const [dimension, value, option, expected] of [[day, '%today%', 'GT', 2], [time, '%last month%', 'LT', 1]]) {
+    const filteroptions = JSON.stringify({filter: [{dimension, option, value}]});
+    const result = await fixtureApi(page, 'data/' + reportId + '?' + new URLSearchParams({filteroptions}));
+    assert.deepEqual(result.data.map(row => Number(row[2])), [expected]);
+    assert.equal(JSON.parse(result.options.filteroptions).filter[0].value, value);
+    const applied = JSON.parse(result.filterApplied).filter[0];
+    assert.equal(applied.option, option);
+    assert.match(applied.value, dimension === day
+      ? /^\d{4}-\d{2}-\d{2}$/
+      : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/);
+  }
 }
 
 (async () => {
@@ -67,7 +102,7 @@ async function assertStoredSales(page, datasetId, columns, expected) {
     await page.evaluate(() => OCA.Analytics.handlers.create.dataset());
     const datasetNameInput = page.locator('#wizardDatasetName');
     await datasetNameInput.waitFor({state: 'visible'});
-    await page.waitForFunction(() => document.activeElement?.id === 'wizardDatasetGeneralHeading');
+    await page.waitForFunction(() => document.activeElement?.id === 'wizardDatasetName');
     await datasetNameInput.fill(datasetName);
     assert.equal(await page.locator('.flexibleDatasetMode').isVisible(), false);
     await page.locator('input[name="wizardDatasetMode"][value="flexible_shared"]').evaluate(input => {
@@ -148,6 +183,7 @@ async function assertStoredSales(page, datasetId, columns, expected) {
       'An update must preserve the identity of each record');
     assert.equal(await page.locator('#flexibleRecordPreview').count(), 0);
     const regionInput = page.locator('#flexibleRecordForm [data-flexible-column-ref="' + refs.Region + '"]');
+    assert.equal(await page.locator('#flexibleRecordForm .analyticsVariableToggle').count(), 0);
     await regionInput.click();
     await page.locator('#tmpList li', {hasText: 'Germany'}).waitFor();
     assert.equal(await page.locator('#tmpList li', {hasText: 'France'}).count(), 1);
@@ -179,6 +215,13 @@ async function assertStoredSales(page, datasetId, columns, expected) {
     const chartLabels = await page.evaluate(() => OCA.Analytics.chartObject.data.datasets.map(dataset => dataset.label));
     assert.ok(chartLabels.includes('Germany · Cloud · Revenue'));
     assert.ok(chartLabels.includes('Germany · Cloud · Cost'));
+
+    steps.push('insert a report variable in the flexible report sidebar');
+    await openReportBasicSettings(page, reportName);
+    await page.locator('#sidebarReportSubheader').press('End');
+    await page.locator('#sidebarReportSubheader + button').click();
+    await page.locator('.analyticsVariables:visible').getByText('%owner%', {exact: true}).click();
+    assert.equal(await page.locator('#sidebarReportSubheader').inputValue(), 'Stable flexible references%owner%');
 
     steps.push('use the same three modes and mapping controls for a classic report');
     const legacyReportId = await trackFixture(page, 'report', await fixtureApi(page, 'report', 'POST', {
@@ -296,6 +339,8 @@ async function assertStoredSales(page, datasetId, columns, expected) {
     assert.deepEqual(await page.evaluate(() => OCA.Analytics.chartObject.data.datasets[0].data.map(point => point.y)),
       [120], 'Chart must plot revenue, not cost');
     await capture('stable_report_after_schema_change');
+    steps.push('resolve relative filters according to the date and datetime column types');
+    await assertRelativeDateFilters(page);
 
     const result = {
       scriptId: config.scriptId,

@@ -11,6 +11,7 @@ namespace OCA\Analytics\Service;
 use Exception;
 use OCA\Analytics\Activity\ActivityManager;
 use OCA\Analytics\Controller\DatasourceController;
+use OCA\Analytics\Datasource\CsvParser;
 use OCA\Analytics\Notification\NotificationManager;
 use OCA\Analytics\Db\DataloadMapper;
 use OCA\Analytics\Exception\FlexibleStorageException;
@@ -89,6 +90,18 @@ class DataloadService
     /** Return the current user’s stored dataload configuration. */
     public function readOwnConfiguration(int $dataloadId): array {
         return $this->DataloadMapper->readOwnById($dataloadId) ?: [];
+    }
+
+    /** Identify the saved settings shown when the user requested a preview or run. */
+    public function revision(array $job): string {
+        return hash('sha256', json_encode([
+            (int)$job['dataset'], (int)$job['datasource'], $job['name'] ?? '',
+            $job['option'], $job['storage_mapping'] ?? null, $job['schedule'] ?? '',
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function changedMessage(): string {
+        return $this->l10n->t('This automation has changed. Reopen the Automation tab and review its settings.');
     }
 
     /**
@@ -238,10 +251,12 @@ class DataloadService
      *
      * @param int $dataloadId
      * @param string|null $file
+     * @param bool $enforceOwnership
+     * @param string|null $revision
      * @return array
      * @throws Exception
      */
-    public function execute(int $dataloadId, ?string $file = null, bool $enforceOwnership = true)
+    public function execute(int $dataloadId, ?string $file = null, bool $enforceOwnership = true, ?string $revision = null)
     {
         $bulkSize = 500;
         $insert = $update = $error = $delete = $currentCount = 0;
@@ -250,7 +265,7 @@ class DataloadService
         $aggregation = null;
 
         // get the data from the data source
-        $result = $this->getDataFromDatasource($dataloadId, $file, $enforceOwnership);
+        $result = $this->getDataFromDatasource($dataloadId, $file, $enforceOwnership, $revision);
 
         // dont continue in case of data source error
         if (!is_array($result) || $result['error'] !== 0) {
@@ -269,14 +284,15 @@ class DataloadService
             return $response;
         }
 
-        // get the meta data
+        // A provider can take long enough for another editor to change the job.
         $dataloadMetadata = $this->getDataloadMetadata($dataloadId, $enforceOwnership);
-        if (empty($dataloadMetadata)) {
+        if (empty($dataloadMetadata) || $this->revision($dataloadMetadata) !== $result['revision']) {
             return [
                 'insert' => $insert,
                 'update' => $update,
                 'delete' => $delete,
                 'error' => 1,
+                'message' => $this->changedMessage(),
             ];
         }
         $datasetId = $dataloadMetadata['dataset'];
@@ -305,7 +321,7 @@ class DataloadService
 	                    (int)$datasetId,
 	                    $dataloadMetadata['storage_mapping'] ?? null,
 	                    is_array($result['header'] ?? null) ? $result['header'] : [],
-	                    is_array($result['data'] ?? null) ? $result['data'] : [],
+	                    $result['data'],
 	                    isset($option['delete']) && $option['delete'] === 'true'
 	                );
 	            } catch (FlexibleStorageException $e) {
@@ -325,9 +341,6 @@ class DataloadService
 
         $replace = ($option['delete'] ?? 'false') === 'true';
         $userId = $dataloadMetadata['user_id'];
-        if (!is_array($result['data'] ?? null)) {
-            return ['insert' => 0, 'update' => 0, 'delete' => 0, 'error' => 1, 'message' => 'Invalid data source result'];
-        }
 
         // Both cases can skip checking for existing rows, but only explicit replacements are atomic.
         if ($replace || $this->StorageService->getRecordCount($datasetId, $userId)['count'] === 0) {
@@ -342,7 +355,7 @@ class DataloadService
         try {
             if ($replace) {
                 // The deletion and its report version change must roll back with the rows.
-                $this->StorageService->delete($datasetId, '*', '*', $userId);
+                $delete = $this->StorageService->delete($datasetId, '*', '*', $userId);
             }
             foreach ($result['data'] as $row) {
                 $fields = $this->classicRow($row);
@@ -388,7 +401,7 @@ class DataloadService
 
         if ($replace && $error > 0) {
             $this->DataloadMapper->rollBack();
-            $insert = $update = 0;
+            $insert = $update = $delete = 0;
         } elseif ($replace && $deferredThresholds !== []) {
             $thresholds = $this->StorageService->evaluateThresholds($datasetId, $deferredThresholds);
             $error = $thresholds['error'];
@@ -410,7 +423,7 @@ class DataloadService
 		}
 
 		// Update the Context Chat backend
-		if ($insert > 0 || $update > 0) {
+		if ($insert > 0 || $update > 0 || $delete > 0) {
 			if (!$replace) {
 				$this->ReportService->increaseVersionByDataset($datasetId);
 			}
@@ -427,14 +440,20 @@ class DataloadService
      *
      * @param int $dataloadId
      * @param string|null $file
+     * @param bool $enforceOwnership
+     * @param string|null $revision
      * @return array|NotFoundResponse
      * @throws NotFoundResponse
      * @throws \OCP\DB\Exception
      */
-    public function getDataFromDatasource(int $dataloadId, ?string $file = null, bool $enforceOwnership = true)
+    public function getDataFromDatasource(int $dataloadId, ?string $file = null, bool $enforceOwnership = true, ?string $revision = null)
     {
         $dataloadMetadata = $this->getDataloadMetadata($dataloadId, $enforceOwnership);
 
+        $savedRevision = $dataloadMetadata ? $this->revision($dataloadMetadata) : null;
+        if ($revision !== null && $savedRevision !== $revision) {
+            return ['error' => $this->changedMessage(), 'data' => []];
+        }
         if (!empty($dataloadMetadata)) {
 
             if (!in_array($dataloadMetadata['datasource'], [0, '0'], true)) {
@@ -445,7 +464,8 @@ class DataloadService
                     if (!is_array($option)) {
                         $option = [];
                     }
-                    $option['link'] = $file;
+                    $option['link'] = in_array((int)$dataloadMetadata['datasource'], DatasourceController::LOCAL_FILE_TYPES, true)
+                        ? htmlspecialchars($file, ENT_NOQUOTES, 'UTF-8') : $file;
                     $option['file'] = $file;
                     $dataloadMetadata['link'] = json_encode($option);
                     $this->logger->info('Analytics flow dataload file override', [
@@ -457,23 +477,26 @@ class DataloadService
                     ]);
                 }
 
-	                $result = $this->DatasourceController->read((int)$dataloadMetadata['datasource'], $dataloadMetadata, false);
-	                if ($result['error'] !== 0) {
-	                    return $result;
-	                }
-	                $result['datasetId'] = $dataloadMetadata['dataset'];
-	                $dataset = $this->DatasetService->read((int)$dataloadMetadata['dataset']);
-	                if (is_array($dataset) && ($dataset['storageMode'] ?? 'legacy') === 'flexible_shared') {
-	                    $result['storageMode'] = 'flexible_shared';
-	                    $result['schemaVersion'] = (int)$dataset['schemaVersion'];
-	                    $result['storageMapping'] = json_decode((string)($dataloadMetadata['storage_mapping'] ?? ''), true);
-	                    $result['mappingPreview'] = $this->FlexibleStorageService->previewMapping(
-	                        (int)$dataloadMetadata['dataset'],
-	                        $dataloadMetadata['storage_mapping'] ?? null,
-	                        is_array($result['header'] ?? null) ? $result['header'] : [],
-	                        is_array($result['data'] ?? null) ? $result['data'] : []
-	                    );
-	                }
+                $result = $this->DatasourceController->read((int)$dataloadMetadata['datasource'], $dataloadMetadata, false);
+                if ($result['error'] !== 0) {
+                    return $result;
+                }
+                if (!is_array($result['data'] ?? null)) {
+                    return ['error' => $this->l10n->t('Invalid data source result'), 'data' => []];
+                }
+                $result['datasetId'] = $dataloadMetadata['dataset'];
+                $dataset = $this->DatasetService->read((int)$dataloadMetadata['dataset']);
+                if (is_array($dataset) && ($dataset['storageMode'] ?? 'legacy') === 'flexible_shared') {
+                    $result['storageMode'] = 'flexible_shared';
+                    $result['schemaVersion'] = (int)$dataset['schemaVersion'];
+                    $result['storageMapping'] = json_decode((string)($dataloadMetadata['storage_mapping'] ?? ''), true);
+                    $result['mappingPreview'] = $this->FlexibleStorageService->previewMapping(
+                        (int)$dataloadMetadata['dataset'],
+                        $dataloadMetadata['storage_mapping'] ?? null,
+                        is_array($result['header'] ?? null) ? $result['header'] : [],
+                        $result['data']
+                    );
+                }
             } else {
                 try {
                     $datasetId = (int)$dataloadMetadata['dataset'];
@@ -485,6 +508,8 @@ class DataloadService
                 }
             }
 
+            // Also pin scheduled, Flow and command-line loads to the settings used for this read.
+            $result['revision'] = $savedRevision;
             return $result;
         } else {
             return new NotFoundResponse();
@@ -513,6 +538,7 @@ class DataloadService
         $filter = ['filter' => [$dimension => ['option' => $operator, 'value' => $value]]];
         $metadata = $this->VariableService->replaceFilterVariables([
             'filteroptions' => json_encode($filter, JSON_THROW_ON_ERROR),
+            'columns' => $dataset['columns'] ?? [],
         ]);
         return json_decode($metadata['filteroptions'], true, 512, JSON_THROW_ON_ERROR);
     }
@@ -603,12 +629,12 @@ class DataloadService
     {
 		$datasetId = $this->getDatasetId($objectId, $isDataset);
         if ($datasetId != '') {
-            $result = $this->StorageService->delete($datasetId, $dimension1, $dimension2);
+            $this->StorageService->delete($datasetId, $dimension1, $dimension2);
 
 			// Update the Context Chat backend
 			$this->DatasetService->provider($datasetId);
 
-			return ['delete' => $result];
+			return ['delete' => true];
         } else {
             return false;
         }
@@ -639,8 +665,9 @@ class DataloadService
 	                }
 	                try {
 	                    if ($storageMapping === null) {
-	                        $delimiter = $this->detectDelimiter($import);
-	                        $rows = array_map(static fn (string $row): array => str_getcsv($row, $delimiter), str_getcsv($import, "\n"));
+	                        $lines = str_getcsv($import, "\n");
+	                        $delimiter = CsvParser::detectDelimiter($lines[0]);
+	                        $rows = array_map(static fn (string $row): array => str_getcsv($row, $delimiter), $lines);
 	                        $columns = $this->FlexibleStorageService->getDescriptor((int)$datasetId)['columns'];
 	                        $header = array_column($columns, 'name');
 	                        if ($rows !== [] && array_map('trim', $rows[0]) === $header) {
@@ -667,8 +694,8 @@ class DataloadService
             if ($import === '') {
                 $errorMessage = $this->l10n->t('No data');
             } else {
-                $delimiter = $this->detectDelimiter($import);
                 $rows = str_getcsv($import, "\n");
+                $delimiter = CsvParser::detectDelimiter($rows[0]);
 
                 foreach ($rows as &$row) {
                     $row = str_getcsv($row, $delimiter);
@@ -834,21 +861,4 @@ class DataloadService
         }
         return $this->DataloadMapper->getDataloadById($dataloadId);
     }
-
-    private function detectDelimiter($data): string
-    {
-        $delimiters = ["\t", ";", "|", ","];
-        $data_2 = array();
-        $delimiter = $delimiters[0];
-        foreach ($delimiters as $d) {
-            $firstRow = str_getcsv($data, "\n")[0];
-            $data_1 = str_getcsv($firstRow, $d);
-            if (sizeof($data_1) > sizeof($data_2)) {
-                $delimiter = $d;
-                $data_2 = $data_1;
-            }
-        }
-        return $delimiter;
-    }
-
 }

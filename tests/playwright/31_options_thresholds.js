@@ -134,6 +134,21 @@ async function assertSyntheticThresholdColoring(page) {
     await openThresholdDialog(page, 'threshold options');
     assert.deepEqual(await thresholdTexts(page), []);
 
+    steps.push('save a relative threshold and keep the raw variable editable');
+    await page.locator('#thresholdDimension').selectOption({label: 'Column 2'});
+    await page.locator('#thresholdValue').fill('old value');
+    await page.locator('#thresholdValue').click();
+    await page.locator('#analyticsDialogContainer .analyticsVariableToggle').click();
+    assert.equal(await page.locator('#tmpList').count(), 0);
+    const dates = page.locator('.analyticsVariables:visible');
+    assert.equal(await dates.getByText('%owner%').count(), 0);
+    await capture('threshold_variables');
+    await dates.getByText('%today%', {exact: true}).click();
+    assert.equal(await page.locator('#thresholdValue').inputValue(), '%today%');
+    await page.locator('#thresholdCreateButton').click();
+    await waitForThresholdText(page, 'Column 2 = %today%');
+    await deleteThreshold(page, 'Column 2 = %today%');
+
     steps.push('create column 2 threshold and validate list entry');
     await createThreshold(page, {
       columnLabel: 'Column 2',

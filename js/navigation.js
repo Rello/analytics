@@ -128,10 +128,11 @@ OCA.Analytics.Navigation = {
             });
     },
 
+    sections: {report: 'section-reports', panorama: 'section-panoramas', dataset: 'section-datasets'},
+
     revealItem: function (itemType, id) {
-        const sectionMap = {report: 'section-reports', panorama: 'section-panoramas', dataset: 'section-datasets'};
         const anchor = document.querySelector(
-            '#' + sectionMap[itemType] + ' a[data-id="' + id + '"][data-item_type="' + itemType + '"]'
+            '#' + OCA.Analytics.Navigation.sections[itemType] + ' a[data-id="' + id + '"][data-item_type="' + itemType + '"]'
         );
         let parent = anchor?.parentElement;
         while (parent && parent.id !== 'navigationDatasets') {
@@ -155,15 +156,8 @@ OCA.Analytics.Navigation = {
         nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Datasets'), 'section-datasets', 'icon-analytics-dataset'));
 
         for (let navigation of data) {
-            let rootId = 'section-reports';
-            if (navigation.item_type === 'panorama') {
-                rootId = 'section-panoramas';
-            } else if (navigation.item_type === 'dataset') {
-                rootId = 'section-datasets';
-            }
-
             // always render the item in its original section
-            OCA.Analytics.Navigation.buildNavigationRow(navigation, rootId);
+            OCA.Analytics.Navigation.buildNavigationRow(navigation, OCA.Analytics.Navigation.sections[navigation.item_type]);
 
             // additionally show favorites in the favorites section
             if (parseInt(navigation.favorite) === 1 &&
@@ -577,7 +571,14 @@ OCA.Analytics.Navigation = {
      *
      * @param {Function} callback function to execute when the user continues
      */
-    confirmNavigation: function (callback) {
+    confirmNavigation: async function (callback) {
+        const pending = OCA.Analytics.Filter.pendingSave;
+        if (pending) {
+            // A toolbar save is already writing this view. Only follow the latest click.
+            pending.reload = false;
+            pending.destination = callback;
+            if (!await pending.result || pending.destination !== callback) return;
+        }
         if (OCA.Analytics.unsavedChanges === true) {
             OCA.Analytics.Notification.confirm(
                 t('analytics', 'Leaving this report?'),
@@ -587,7 +588,7 @@ OCA.Analytics.Navigation = {
                     cancelBtn.disabled = true;
                     const saved = await OCA.Analytics.Filter.handleSaveButton({reload: false});
                     if (!saveBtn.isConnected) return;
-                    if (saved === false) {
+                    if (!saved || OCA.Analytics.unsavedChanges) {
                         OCA.Analytics.Sidebar.Backend.setButtonBusy(saveBtn, false);
                         cancelBtn.disabled = false;
                         saveBtn.focus();
@@ -611,8 +612,21 @@ OCA.Analytics.Navigation = {
         }
     },
 
+    leaveCurrentView: function () {
+        if (OCA.Analytics.currentContentType === 'report') {
+            OCA.Analytics.Report.Backend.stop();
+            OCA.Analytics.Report.destroyVisualizations();
+        } else if (OCA.Analytics.currentContentType === 'intro') {
+            OCA.Analytics.Dashboard.clearFavorites();
+        } else if (OCA.Analytics.currentContentType === 'panorama') {
+            OCA.Analytics.Panorama.clearPages();
+            OCA.Analytics.editMode = false;
+            OCA.Analytics.Panorama.removeEditableTextBoxes();
+        }
+    },
+
     showOverview: function () {
-        OCA.Analytics.Report.Backend.startRefreshTimer(0);
+        OCA.Analytics.Navigation.leaveCurrentView();
         OCA.Analytics.Dashboard.init();
         OCA.Analytics.Recent.load();
     },
@@ -658,6 +672,7 @@ OCA.Analytics.Navigation = {
             let type = evt.target.dataset.item_type;
             let handler = OCA.Analytics.handlers['navigationClicked']?.[type];
             if (handler) {
+                OCA.Analytics.Navigation.leaveCurrentView();
                 handler(evt);
                 if (!firstStart) OCA.Analytics.Recent.record(type, evt.target.dataset.id);
             }
@@ -717,23 +732,23 @@ OCA.Analytics.Navigation = {
         evt.stopPropagation();
 
         const datasetId = evt.target.closest('a').dataset.dataset;
-        const anchor = document.querySelector(
-            '#navigationDatasets a[data-id="' + datasetId + '"][data-item_type="dataset"]'
-        );
+        const anchor = OCA.Analytics.Navigation.revealItem('dataset', datasetId);
 
         if (anchor) {
-            let parent = anchor.parentElement;
-            while (parent && parent.id !== 'navigationDatasets') {
-                if (parent.classList && parent.classList.contains('collapsible')) {
-                    parent.classList.add('open');
-                }
-                parent = parent.parentElement;
-            }
             anchor.click();
         } else if (datasetId !== undefined) {
             const datasetUrl = '/' + datasetId;
             window.location = OC.generateUrl('apps/analytics/d') + datasetUrl;
         }
+    },
+
+    saveFavorite: function (endpoint, id, favorite) {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', OC.generateUrl('apps/analytics/' + endpoint + '/' + id, true), true);
+        xhr.setRequestHeader('requesttoken', OC.requestToken);
+        xhr.setRequestHeader('OCS-APIREQUEST', 'true');
+        xhr.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
+        xhr.send('favorite=' + favorite);
     },
 
     handleFavoriteClicked: function (evt) {
@@ -749,10 +764,8 @@ OCA.Analytics.Navigation = {
 
             // add item to favorites section if not present
             const existing = document.querySelector('#section-favorites [data-id="' + datasetId + '"][data-item_type="' + itemType + '"]');
-            if (!existing) {
-                const entry = OCA.Analytics.reports.find(x =>
-                    parseInt(x.id) === parseInt(datasetId) && x.item_type === itemType
-                );
+            if (!existing && itemType !== 'dataset') {
+                const entry = OCA.Analytics.Navigation.findItem(itemType, datasetId);
                 if (entry) {
                     OCA.Analytics.Navigation.buildNavigationRow(entry, 'section-favorites');
                 }
@@ -840,25 +853,25 @@ OCA.Analytics.Navigation = {
         document.getElementById('settingsButton').setAttribute('aria-expanded', String(appSettingsContent.style.display !== 'none'));
     },
 
-    addNavigationItem: function (item) {
+    findItem: function (type, id) {
+        const items = type === 'dataset' ? OCA.Analytics.datasets : OCA.Analytics.reports;
+        return items.find(row => row.item_type === type && Number(row.id) === Number(id));
+    },
+
+    addNavigationItem: function (item, reveal = true) {
         if (!item.item_type) item.item_type = 'report';
 
-        if (item.item_type === 'dataset') {
-            OCA.Analytics.datasets.push(item);
-        } else if (item.item_type === 'panorama') {
-            OCA.Analytics.stories.push(item);
-            OCA.Analytics.reports.push(item);
-        } else {
-            OCA.Analytics.reports.push(item);
+        // A concurrent refresh may already have loaded the newly created item.
+        if (!OCA.Analytics.Navigation.findItem(item.item_type, item.id)) {
+            const items = item.item_type === 'dataset' ? OCA.Analytics.datasets : OCA.Analytics.reports;
+            items.push(item);
+            if (item.item_type === 'panorama') OCA.Analytics.stories.push(item);
         }
-
-        let section = 'section-reports';
-        if (item.item_type === 'panorama') {
-            section = 'section-panoramas';
-        } else if (item.item_type === 'dataset') {
-            section = 'section-datasets';
+        const section = OCA.Analytics.Navigation.sections[item.item_type];
+        if (!document.querySelector('#' + section + ' a[data-item_type][data-id="' + item.id + '"]')) {
+            OCA.Analytics.Navigation.buildNavigationRow(item, section);
         }
-        OCA.Analytics.Navigation.buildNavigationRow(item, section);
+        if (!reveal) return;
 
         const rootLi = document.querySelector('#navigationDatasets li.collapsible[data-section-id="' + section + '"]');
         if (rootLi) {
@@ -868,21 +881,8 @@ OCA.Analytics.Navigation = {
                         node.classList.remove('open');
                     }
                 });
-            rootLi.classList.add('open');
         }
-
-        let parent = item.parent;
-        while (parent && parseInt(parent) !== 0) {
-            const groupLi = document.querySelector('#navigationDatasets li.collapsible[data-id="' + parent + '"]');
-            if (groupLi) {
-                groupLi.classList.add('open');
-                const anchor = groupLi.querySelector('a');
-                parent = anchor ? anchor.dataset.parent : 0;
-            } else {
-                break;
-            }
-        }
-
+        OCA.Analytics.Navigation.revealItem(item.item_type, item.id);
     },
 
     removeNavigationItem: function (id, itemType) {
@@ -934,10 +934,7 @@ OCA.Analytics.Navigation = {
         if (document.querySelector('.app-navigation-entry-menu.open') !== null) {
             document.querySelector('.app-navigation-entry-menu.open').classList.remove('open');
         }
-        const menu = evt.target.closest('#navigationMenu');
-        const id = menu.dataset.id;
-        const itemType = menu.dataset.item_type;
-        const anchor = document.querySelector('#navigationDatasets a[data-id="' + id + '"][data-item_type="' + itemType + '"]');
+        const anchor = evt.target.closest('.app-navigation-entry').querySelector('a[data-item_type]');
         if (!anchor) return;
         OCA.Analytics.Navigation.makeNameEditable(anchor);
     },
@@ -949,12 +946,6 @@ OCA.Analytics.Navigation = {
         anchor.style.display = 'inline-flex';
         anchor.style.alignItems = 'center';
         anchor.dataset.oldHtml = anchor.innerHTML;
-        const fav = anchor.querySelector('.favorite-mark');
-        if (fav) {
-            anchor.dataset.favHtml = fav.outerHTML;
-            fav.remove();
-        }
-
         const menuBtn = anchor.parentElement.querySelector('.menuButton');
         if (menuBtn) {
             anchor.dataset.menuDisplay = menuBtn.style.display;
@@ -972,7 +963,7 @@ OCA.Analytics.Navigation = {
                 OCA.Analytics.Navigation.confirmRename(anchor);
             } else if (e.key === 'Escape') {
                 e.preventDefault();
-                OCA.Analytics.Navigation.cancelRename(anchor);
+                OCA.Analytics.Navigation.finishRename(anchor);
             }
         });
 
@@ -989,7 +980,7 @@ OCA.Analytics.Navigation = {
         cancel.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
-            OCA.Analytics.Navigation.cancelRename(anchor);
+            OCA.Analytics.Navigation.finishRename(anchor);
         });
 
         anchor.innerHTML = '';
@@ -1003,10 +994,11 @@ OCA.Analytics.Navigation = {
         const input = anchor.querySelector('input');
         const newName = input.value.trim();
         if (newName === '') {
-            OCA.Analytics.Navigation.cancelRename(anchor);
+            OCA.Analytics.Navigation.finishRename(anchor);
             return;
         }
         const id = anchor.dataset.id;
+        const oldName = anchor.dataset.name;
         const itemType = anchor.dataset.item_type;
         const renameSuccessful = await OCA.Analytics.Navigation.renameBackend(itemType, id, newName);
         if (!renameSuccessful) {
@@ -1015,24 +1007,21 @@ OCA.Analytics.Navigation = {
             return;
         }
 
-        anchor.dataset.name = newName;
-        OCA.Analytics.Navigation.setNavigationName(anchor, newName);
-        if (anchor.dataset.favHtml) {
-            anchor.insertAdjacentHTML('beforeend', anchor.dataset.favHtml);
-        }
-        const menuBtn = anchor.parentElement.querySelector('.menuButton');
-        if (menuBtn) {
-            menuBtn.style.display = anchor.dataset.menuDisplay || '';
-        }
-        anchor.dataset.editing = 'false';
-        anchor.dataset.favHtml = '';
-        anchor.dataset.menuDisplay = '';
-        anchor.style.overflow = '';
-        anchor.style.display = '';
-        anchor.style.alignItems = '';
+        OCA.Analytics.Navigation.finishRename(anchor);
+        OCA.Analytics.Navigation.updateItemName(itemType, id, newName);
+        if (OCA.Analytics.currentContentType !== itemType ||
+            !document.querySelector('#navigationDatasets .active > a[data-id="' + id + '"][data-item_type="' + itemType + '"]')) return;
+        const header = document.getElementById(itemType === 'dataset' ? 'datasetTitle' : itemType + 'Header');
+        header.textContent = newName;
+        if (itemType !== 'dataset') document.title = newName + ' - ' + OCA.Analytics.initialDocumentTitle;
+        if (itemType === 'panorama') OCA.Analytics.currentPanorama.name = newName;
+        if (itemType === 'report' && OCA.Analytics.currentReportData.options) OCA.Analytics.currentReportData.options.name = newName;
+        const field = document.getElementById(itemType === 'dataset' ? 'sidebarDatasetName' : 'sidebarReportName');
+        if (field && field.value === oldName) field.value = newName;
+        if (itemType === 'report') document.getElementById('sidebarTitle').textContent = newName;
     },
 
-    cancelRename: function (anchor) {
+    finishRename: function (anchor) {
         anchor.innerHTML = anchor.dataset.oldHtml;
         const menuBtn = anchor.parentElement.querySelector('.menuButton');
         if (menuBtn) {
@@ -1042,8 +1031,35 @@ OCA.Analytics.Navigation = {
         anchor.style.display = '';
         anchor.style.alignItems = '';
         anchor.dataset.editing = 'false';
-        anchor.dataset.favHtml = '';
+        delete anchor.dataset.oldHtml;
         anchor.dataset.menuDisplay = '';
+    },
+
+    updateItemName: function (type, id, name) {
+        const item = OCA.Analytics.Navigation.findItem(type, id);
+        if (item) item.name = name;
+
+        // Favorites and the original sidebar row represent the same item.
+        const selector = 'a[data-id="' + id + '"][data-item_type="' + type + '"]';
+        for (const link of document.querySelectorAll('#navigationDatasets ' + selector)) {
+            link.dataset.name = name;
+            const label = link.querySelector('bdi');
+            if (label) label.textContent = name;
+            const entry = link.parentElement;
+            const menu = entry.querySelector('#navigationMenu');
+            if (menu) menu.dataset.name = name;
+            const button = entry.querySelector('.menuButton');
+            if (button) {
+                button.ariaLabel = name;
+                button.dataset.name = name;
+            }
+        }
+        for (const link of document.querySelectorAll('#analytics-content-intro ' + selector)) {
+            link.title = name;
+            link.querySelector('.analytics-overview-name').textContent = name;
+        }
+        const card = document.querySelector('#analyticsWidgetItem-' + type + '-' + id + ' .analyticsWidgetReport');
+        if (card) card.textContent = name;
     },
 
     renameBackend: async function (itemType, id, newName) {
@@ -1071,18 +1087,6 @@ OCA.Analytics.Navigation = {
                 );
             }
 
-            if (itemType === 'dataset') {
-                const ds = OCA.Analytics.datasets.find(d => parseInt(d.id) === parseInt(id));
-                if (ds) ds.name = newName;
-            } else if (itemType === 'panorama') {
-                const st = OCA.Analytics.stories.find(p => parseInt(p.id) === parseInt(id));
-                if (st) st.name = newName;
-                const rep = OCA.Analytics.reports.find(r => parseInt(r.id) === parseInt(id) && r.item_type === 'panorama');
-                if (rep) rep.name = newName;
-            } else {
-                const rep = OCA.Analytics.reports.find(r => parseInt(r.id) === parseInt(id) && r.item_type !== 'panorama');
-                if (rep) rep.name = newName;
-            }
             return true;
         } catch (e) {
             console.error('Failed to rename navigation item', e);

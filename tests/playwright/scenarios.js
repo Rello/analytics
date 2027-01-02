@@ -13,6 +13,7 @@ const scenarios = [
   ['15_classic_writes', 'connected', '15 classic-writes classic_writes'],
   ['16_report_options', 'connected', '16 sidebar-options report-options'],
   ['17_ocs_configuration', 'connected', '17 ocs-configuration ocs_configuration'],
+  ['18_report_wizard', 'connected', '18 report-wizard report_wizard'],
   ['21_filter', 'connected', '21 21-filter filter'],
   ['22_drilldown', 'connected', '22 drilldown'],
   ['23_sort', 'connected', '23 sort'],

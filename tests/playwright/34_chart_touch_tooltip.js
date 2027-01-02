@@ -16,7 +16,7 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
         for (const asset of [
             '3rdParty/cloner.js', '3rdParty/chart.umd.js', '3rdParty/moment.min.js', '3rdParty/chartjs-adapter-moment.js',
             '3rdParty/chartjs-plugin-datalabels.min.js', 'app.js', 'flexible.js', 'chartOptions.js',
-            'visualization.js', 'report.js',
+            'visualization.js', 'report.js', 'dashboard.js',
         ]) {
             await page.addScriptTag({path: path.resolve(__dirname, '../../js', asset)});
         }
@@ -31,7 +31,7 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
                     data.push(['Daily', date, day]);
                     if (day % 2 === 0) data.push(['Even days', date, 100 + day]);
                 }
-                analytics.Visualization.buildChart(document.querySelector('canvas').getContext('2d'), {
+                analytics.chartObject = analytics.Visualization.buildChart(document.querySelector('canvas').getContext('2d'), {
                     header: ['Series', 'Date', 'Value'], data,
                     options: {chart: chartType, chartoptions: {
                         // With a 360px plot and 30 intervals, exact midpoints can be tapped.
@@ -84,6 +84,29 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
                 }
             }
         }
+        const isolation = await page.evaluate(() => {
+            const analytics = OCA.Analytics;
+            const report = analytics.chartObject;
+            const palette = [...analytics.Visualization.defaultColorPalette];
+            const list = document.createElement('ul');
+            list.id = 'ulAnalytics';
+            const canvas = document.createElement('canvas');
+            list.append(canvas);
+            document.body.append(list);
+            const widget = analytics.Visualization.buildChart(canvas.getContext('2d'), {
+                header: ['Product', 'Value'], data: [['Books', 9], ['Tea', 7]],
+                options: {chart: 'doughnut', dataoptions: [{backgroundColor: '#112233'}]},
+            }, analytics.Visualization.defaultChartOptions());
+            widget.legend.options.onClick({}, widget.legend.legendItems[0], widget.legend);
+            const hidden = !widget.getDataVisibility(0);
+            analytics.Dashboard.clearFavorites();
+            return {
+                hidden, destroyed: !Chart.getChart(canvas), owned: analytics.chartObject === report,
+                unmodified: !analytics.unsavedChanges && report.isDatasetVisible(0),
+                paletteUnchanged: palette.every((color, i) => color === analytics.Visualization.defaultColorPalette[i]),
+            };
+        });
+        assert.deepEqual(isolation, {hidden: true, destroyed: true, owned: true, unmodified: true, paletteUnchanged: true});
         await assertNoPageErrors(page);
         console.log('PASS: Touch and mouse select a single date on category and time axes, including sparse series.');
     } finally {

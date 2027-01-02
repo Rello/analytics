@@ -64,7 +64,11 @@ class DataloadController extends Controller
     #[NoAdminRequired]
     public function read($datasetId): DataResponse
     {
-        return new DataResponse(['dataloads' => $this->DataloadService->read($datasetId)]);
+        $jobs = $this->DataloadService->read($datasetId);
+        foreach ($jobs as $index => $job) {
+            $jobs[$index]['revision'] = $this->DataloadService->revision($job);
+        }
+        return new DataResponse(['dataloads' => $jobs]);
     }
 
     /**
@@ -80,7 +84,19 @@ class DataloadController extends Controller
     public function update(int $dataloadId, $name, $option, $schedule, $storageMapping = null): DataResponse
     {
         try {
-            return new DataResponse(['update' => $this->DataloadService->update($dataloadId, $name, $option, $schedule, $storageMapping)]);
+            $saved = $this->DataloadService->update($dataloadId, $name, $option, $schedule, $storageMapping);
+            $job = $saved ? $this->DataloadService->readOwnConfiguration($dataloadId) : [];
+            if (!$job) {
+                return new DataResponse(['update' => false]);
+            }
+            return new DataResponse([
+                'update' => true,
+                'revision' => $this->DataloadService->revision($job),
+                'name' => $job['name'],
+                'option' => $job['option'],
+                'schedule' => $job['schedule'],
+                'storageMapping' => $job['storage_mapping'] ?? null,
+            ]);
         } catch (\InvalidArgumentException $e) {
             return new DataResponse(['error' => $e->getMessage()], 400);
         }
@@ -119,13 +135,14 @@ class DataloadController extends Controller
      * simulate a dataload and output its data
      *
      * @param int $dataloadId
+     * @param string|null $revision
      * @return DataResponse
      * @throws NotFoundException
      */
     #[NoAdminRequired]
-    public function simulate(int $dataloadId): DataResponse
+    public function simulate(int $dataloadId, ?string $revision = null): DataResponse
     {
-        return new DataResponse($this->DataloadService->getDataFromDatasource($dataloadId));
+        return new DataResponse($this->DataloadService->getDataFromDatasource($dataloadId, revision: $revision));
     }
 
     /**
@@ -133,13 +150,14 @@ class DataloadController extends Controller
      *
      * @param int $dataloadId
      * @param string|null $file
+     * @param string|null $revision
      * @return DataResponse
      * @throws Exception
      */
     #[NoAdminRequired]
-    public function execute(int $dataloadId, ?string $file = null): DataResponse
+    public function execute(int $dataloadId, ?string $file = null, ?string $revision = null): DataResponse
     {
-        return new DataResponse($this->DataloadService->execute($dataloadId, $file));
+        return new DataResponse($this->DataloadService->execute($dataloadId, $file, revision: $revision));
     }
 
 

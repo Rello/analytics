@@ -163,14 +163,16 @@ OCA.Analytics.Overview = {
         row.querySelector('.analytics-navigation-menu-icon').classList.add('icon-analytics-' + type);
         row.querySelector('.analytics-overview-name').textContent = name;
         row.querySelector('.analytics-overview-type').textContent = labels[type];
-        link.addEventListener('click', event => {
-            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            const anchor = OCA.Analytics.Navigation.revealItem(type, id);
-            if (anchor) {
-                event.preventDefault();
-                anchor.click();
-            }
-        });
+        link.addEventListener('click', event => this.openItem(event, type, id));
         return row;
+    },
+
+    openItem: function (event, type, id) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const anchor = OCA.Analytics.Navigation.revealItem(type, id);
+        if (!anchor) return;
+        event.preventDefault();
+        anchor.click();
+        anchor.scrollIntoView({block: 'nearest'});
     }
 };

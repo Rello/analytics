@@ -65,8 +65,9 @@ class ExternalCsvTest extends TestCase
      */
     public function testDetectDelimiter(string $row, string $expected): void
     {
-        $ref = new \ReflectionMethod(ExternalCsv::class, 'detectDelimiter');
-        $this->assertSame($expected, $ref->invoke($this->csv, $row));
+        $this->httpClient->method('request')->willReturn(['status' => 200, 'error' => null, 'body' => $row]);
+        $result = $this->csv->readData(['link' => 'https://example.org/data.csv']);
+        $this->assertSame(explode($expected, $row), $result['header']);
     }
 
     public function delimiterProvider(): array

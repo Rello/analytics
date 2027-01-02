@@ -14,9 +14,9 @@ $searchLabel = $l->t('Search reports, panoramas and datasets');
         <div class="overview-header">
             <h1 id="overviewGreeting"></h1>
         </div>
-        <div class="overview-search" role="search">
+        <div class="overview-search analyticsFieldGroup" role="search">
             <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
-            <input id="overviewSearch" type="search" class="optionsInputValue" autocomplete="off"
+            <input id="overviewSearch" type="search" autocomplete="off"
                    aria-controls="overviewResults" aria-label="<?php p($searchLabel); ?>" placeholder="<?php p($searchLabel); ?>">
             <kbd aria-hidden="true">/</kbd>
             <ul id="overviewResults" class="dropDownList" aria-live="polite" hidden></ul>

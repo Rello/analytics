@@ -9,6 +9,7 @@
 namespace OCA\Analytics\Controller;
 
 use OCA\Analytics\DataSession;
+use OCA\Analytics\Exception\FlexibleStorageException;
 use OCA\Analytics\Service\ReportService;
 use OCA\Analytics\Service\ShareService;
 use OCA\Analytics\Service\ThresholdService;
@@ -343,7 +344,7 @@ class OutputController extends Controller {
 					return $result;
 				}
 			}
-		} catch (\InvalidArgumentException $e) {
+		} catch (\InvalidArgumentException|FlexibleStorageException $e) {
 			$result = ['error' => $e->getMessage(), 'data' => []];
 		}
 

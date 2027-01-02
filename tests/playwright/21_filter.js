@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+const assert = require('node:assert/strict');
 const {closeScenario} = require('./fixtures/reports');
 const {launchBrowser} = require('./browser');
 const {
@@ -78,6 +79,10 @@ async function clearFiltersAndReload(page) {
     await clickFirst(page, ['#addFilterRowButton'], 'add second filter row');
     await page.locator('#filterDialogValue1').waitFor({ state: 'visible', timeout: 15000 });
     await page.locator('#filterDialogDimension1').selectOption({ label: 'Column 2' });
+    await page.locator('#filterDialogValue1 + button').click();
+    await page.locator('.analyticsVariables:visible').getByText('%current quarter%', {exact: true}).click();
+    assert.equal(await page.locator('#filterDialogValue1').inputValue(), '%current quarter%');
+    assert.equal(await page.locator('#filterDialogValue').inputValue(), 'Dimension 2');
     await page.locator('#filterDialogValue1').fill('Threshold Test');
     await clickFirst(page, ['#addFilterRowButton'], 'add third filter row');
     await page.locator('#filterDialogValue2').waitFor({ state: 'visible', timeout: 15000 });

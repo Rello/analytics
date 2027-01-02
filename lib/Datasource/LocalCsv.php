@@ -90,58 +90,8 @@ class LocalCsv implements IDatasource
             ];
         }
 
-        $rows = str_getcsv($file->getContent(), "\n");
-
-        // remove x number of rows from the beginning
-        if (isset($option['offset']) and is_numeric($option['offset'])) {
-            $rows = array_slice($rows, $option['offset']);
-        }
-
-        $selectedColumns = array();
-        if (isset($option['columns']) && strlen($option['columns']) > 0) {
-            $selectedColumns = str_getcsv($option['columns'], ',');
-        }
-
-        // get the delimiter by reading the first row
-        $delimiter = $this->detectDelimiter($rows[0]);
-
-        // the first row will define the column headers, even if it is not a real header
-        // trim removes any leading or ending spaces
-        $header = array_map('trim', str_getcsv($rows[0], $delimiter));
-
-        // if the data has a real header, remove the first row
-        if (!isset($option['hasHeader']) or $option['hasHeader'] !== 'false') {
-            $rows = array_slice($rows, 1);
-        }
-
-        $parseCell = CsvNumberFormat::cellParser($option);
-        $data = array();
-        if (count($selectedColumns) !== 0) {
-            // if only a subset of columns or fixed column values are set, they are replaced here
-            $header = $this->minimizeRow($selectedColumns, $header);
-            foreach ($rows as $row) {
-                $data[] = $this->minimizeRow($selectedColumns, array_map($parseCell, str_getcsv($row, $delimiter)));
-            }
-        } else {
-            foreach ($rows as $row) {
-                $columns = array_map($parseCell, str_getcsv($row, $delimiter));
-                if (count($columns) === 1) {
-                    $columns[2] = end($columns);
-                    $columns[1] = null;
-                    $columns[0] = null;
-                }
-                $data[] = $columns;
-            }
-        }
-        unset($rows);
-
-        return [
-            'header' => $header,
-            'dimensions' => array_slice($header, 0, count($header) - 1),
-            'data' => $data,
-            'error' => $error,
-            'cache' => $cache,
-        ];
+        return (new CsvParser($this->VariableService))->parse($file->getContent(), $option, padSingleColumn: true)
+            + ['error' => 0, 'cache' => $cache];
     }
 
     private function getCacheMetadata(array $option, int $mtime): array
@@ -154,34 +104,5 @@ class LocalCsv implements IDatasource
             'key' => $currentCacheKey,
             'notModified' => ($clientCacheKey !== '' && $clientCacheKey === $currentCacheKey),
         ];
-    }
-
-    private function minimizeRow($selectedColumns, $row)
-    {
-        $rowMinimized = array();
-        foreach ($selectedColumns as $selectedColumn) {
-            if (is_numeric($selectedColumn)) {
-                $rowMinimized[] = $row[$selectedColumn - 1];
-            } else {
-                // if columns contain replacement variables, they are processed here
-                $rowMinimized[] = $this->VariableService->replaceDatasourceColumns($selectedColumn);
-            }
-        }
-        return $rowMinimized;
-    }
-
-    private function detectDelimiter($data)
-    {
-        $delimiters = ["\t", ";", "|", ","];
-        $data_2 = array();
-        $delimiter = $delimiters[0];
-        foreach ($delimiters as $d) {
-            $data_1 = str_getcsv($data, $d);
-            if (sizeof($data_1) > sizeof($data_2)) {
-                $delimiter = $d;
-                $data_2 = $data_1;
-            }
-        }
-        return $delimiter;
     }
 }

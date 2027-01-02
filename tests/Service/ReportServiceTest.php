@@ -213,6 +213,25 @@ class ReportServiceTest extends TestCase {
 		$this->assertTrue($service->setFavorite(81, 'false'));
 	}
 
+	public function testCreateRejectsDatasetFolders(): void {
+		$datasets = $this->createMock(DatasetService::class);
+		$datasets->method('readOwn')->with(77)->willReturn(['id' => 77, 'type' => '0']);
+		$reports = $this->createMock(ReportMapper::class);
+		$reports->expects($this->never())->method('create');
+		$service = $this->createReportService($reports, $datasets);
+		$this->assertSame(0, $service->create('Test', '', 0, 2, 77, '{}', 'ct', 'column', '', '', ''));
+	}
+
+	public function testInvalidTemplateCannotLeaveAPartialReportOrDataset(): void {
+		$datasets = $this->createMock(DatasetService::class);
+		$datasets->expects($this->never())->method('create');
+		$reports = $this->createMock(ReportMapper::class);
+		$reports->expects($this->never())->method('create');
+		$service = $this->createReportService($reports, $datasets);
+		$this->expectException(\InvalidArgumentException::class);
+		$service->create('Test', '', 0, 2, 0, '{}', 'ct', 'column', '', '', '', options: ['tableoptions' => '{']);
+	}
+
 	public function testCreateRejectsUnownedInternalDataset(): void {
 		$datasetService = $this->createMock(DatasetService::class);
 		$datasetService->expects($this->once())
