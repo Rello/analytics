@@ -1,6 +1,5 @@
 { "translations": {
     "Loading" : "Loading",
-    "File name" : "கோப்பு பெயரைக்",
     "Share" : "பகிர்வு",
     "Share link" : "Share link",
     "Settings" : "அமைப்புகள்",
@@ -9,11 +8,12 @@
     "Date" : "Date",
     "Region" : "பிரதேசம்",
     "Delete" : "நீக்குக",
+    "Cancel" : "இரத்து செய்க",
+    "Create" : "உருவாக்குக",
     "Done" : "Done",
     "None" : "ஒன்றுமில்லை",
     "Add" : "சேர்க்க",
     "Favorites" : "விருப்பங்கள்",
-    "New" : "புதிய",
     "Remove from favorites" : "Remove from favorites",
     "Add to favorites" : "Add to favorites",
     "Delete folder" : "கோப்பை அழிக்க",
@@ -21,11 +21,12 @@
     "Download" : "பதிவிறக்குக",
     "All" : "எல்லாம்",
     "Selected" : "Selected",
+    "Back" : "பின்னுக்கு",
+    "New" : "புதிய",
     "Yes" : "Yes",
     "No" : "No",
-    "Close" : "மூடுக",
     "OK" : "சரி ",
-    "Cancel" : "இரத்து செய்க",
+    "Close" : "மூடுக",
     "Search" : "Search",
     "Type" : "வகை",
     "File" : "File",
@@ -45,7 +46,7 @@
     "Password protection" : "Password protection",
     "Compact" : "Compact",
     "Advanced" : "உயர்ந்த",
-    "Previous" : "முன்தைய",
-    "Create" : "உருவாக்குக"
+    "Details" : "விவரங்கள்",
+    "Month" : "மாதம்"
 },"pluralForm" :"nplurals=2; plural=(n != 1);"
 }
