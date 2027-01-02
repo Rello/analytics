@@ -26,6 +26,8 @@ const dataOptions = '{"0": {"type":"line"}}';
 
 async function openVisualizationSettings(page) {
   await openReportBasicSettings(page, reportName);
+  // The sidebar template appears before the metadata and section handlers are ready.
+  await page.locator('#sidebarReportSubheader + button').waitFor();
   const editor = page.locator('#sidebarReportChartOptions');
   if (!await editor.isVisible()) {
     await page.locator('#reportVisualizationSectionHeaderH3').click();
@@ -65,11 +67,25 @@ async function updateAndReload(page, reportId) {
     const data = page.locator('#sidebarReportDataOptions');
     const visualization = page.locator('#sidebarReportVisualization');
 
+    steps.push('insert a subheader variable at the selection and preserve the report name');
+    const subheader = page.locator('#sidebarReportSubheader');
+    await subheader.fill('As of DATE (local)');
+    await subheader.evaluate(input => input.setSelectionRange(6, 10));
+    await page.locator('#sidebarReportName + button').click();
+    await page.locator('#sidebarReportSubheader + button').click();
+    assert.equal(await page.locator('.analyticsVariables:visible').count(), 1);
+    await capture('sidebar_variables');
+    await page.locator('.analyticsVariables:visible').getByText('%currentDate%', {exact: true}).click();
+    assert.equal(await subheader.inputValue(), 'As of %currentDate% (local)');
+    assert.equal(await subheader.evaluate(input => input === document.activeElement && input.selectionStart), 19);
+
     steps.push('persist custom chart and data options');
     await fillRequired(page, '#sidebarReportChartOptions', chartOptions, 'sidebar report chart options');
     await fillRequired(page, '#sidebarReportDataOptions', dataOptions, 'sidebar report data options');
     await updateAndReload(page, reportId);
     await openVisualizationSettings(page);
+    assert.equal(await subheader.inputValue(), 'As of %currentDate% (local)');
+    assert.equal(await page.locator('#sidebarReportName').inputValue(), reportName);
     assert.deepEqual(JSON.parse(await chart.inputValue()), JSON.parse(chartOptions));
     assert.deepEqual(JSON.parse(await data.inputValue()), JSON.parse(dataOptions));
 

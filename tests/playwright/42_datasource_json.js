@@ -54,15 +54,18 @@ const dataloadName = 'json';
     await fillRequired(page, '#dataloadName', dataloadName, 'dataload name');
     await fillRequired(page, '#url', 'https://raw.githubusercontent.com/Rello/analytics/7524e54cce8d64e60a609a86275a5af892269f32/sample_data/sample_json.json', 'json url');
     await fillRequired(page, '#path', 'json testdata', 'json path');
-    await page.locator('#optionSectionHeader').first().waitFor({ state: 'visible', timeout: 10000 });
-    await page.locator('#optionSectionHeader').first().click();
+    await page.locator('#dataloadDetail > .datasetFields #delete').waitFor();
+    await capture('automation_fields');
+    await page.locator('#dataloadDetail summary').click();
+    await page.locator('#dataloadMore #dataloadCopyButton').waitFor();
+    await capture('automation_options');
     await page.locator('#timestamp').first().waitFor({ state: 'visible', timeout: 10000 });
     await page.locator('#timestamp').first().selectOption({ value: 'false' });
     await clickFirst(page, ['#dataloadUpdateButton'], 'update dataload');
     await waitForToastAndDismiss(page);
 
     steps.push('execute json dataload simulation');
-    await clickFirst(page, ['#dataloadExecuteButton'], 'execute dataload');
+    await clickFirst(page, ['.dataloadItem:has([aria-expanded=true]) .dataloadTest'], 'execute dataload');
     await assertSimulationData(page, JSON.stringify([
       ['json testdata', 'test 99', 99],
       ['json testdata', 'test 88', 88],

@@ -42,16 +42,11 @@ const reportName = buildUniqueName('Playwright Git Datasource', process.env.GIT_
       'new report button'
     );
 
-    const wizardOpenedDirectly = await page.locator('#wizardNewTemplateOwnReport').first().isVisible().catch(() => false);
+    const wizardOpenedDirectly = await page.locator('#wizardNewName').first().isVisible().catch(() => false);
     if (!wizardOpenedDirectly) {
       await clickFirst(page, ['#newMenuReport', 'a#newMenuReport', 'a:has-text("Report")'], 'new menu report');
     }
 
-    await clickFirst(
-      page,
-      ['#wizardNewTemplateOwnReport', 'button:has-text("Own report")', 'button:has-text("Eigenen Bericht")'],
-      'wizard own report'
-    );
     await fillRequired(page, '#wizardNewName', reportName, 'wizard report name');
     await clickFirst(page, ['#wizardNext'], 'wizard next');
     await clickFirst(page, ['#wizardNewTypeRealtime', 'button:has-text("Real-time Data")'], 'realtime data type');

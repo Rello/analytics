@@ -122,12 +122,16 @@ class ApiConfigurationServiceTest extends TestCase {
 	}
 
 	public function testFailedCreateConfigurationRollsBackItsOwnCall(): void {
-		$this->reports->method('create')->willReturn(12);
-		$this->reports->method('updateOptions')->willReturn(false);
+		$this->reports->expects($this->once())->method('create')
+			->with('Test', '', 0, 6, 0, '{}', 'ct', 'column', 'Object', 'Date', 'Value', null,
+				['chartoptions' => null, 'dataoptions' => null, 'filteroptions' => null, 'tableoptions' => '{}'])
+			->willReturn(12);
+		$this->reports->expects($this->never())->method('updateOptions');
+		$this->reports->expects($this->once())->method('updateRefresh')->with(12, 60)->willReturn(false);
 		$this->db->expects($this->once())->method('rollBack');
 		$this->db->expects($this->never())->method('commit');
 		$this->expectException(\InvalidArgumentException::class);
-		$this->api->saveReport(['name' => 'Test', 'type' => 6, 'tableoptions' => []]);
+		$this->api->saveReport(['name' => 'Test', 'type' => 6, 'tableoptions' => [], 'refresh' => 60]);
 	}
 
 	public function testDataloadRoundTripPreservesSecretAndMapping(): void {

@@ -24,7 +24,7 @@ class AdminUsageControllerTest extends TestCase {
 		$usage->expects($this->never())->method('datasets');
 		$sources = $this->createMock(DatasourceController::class);
 		$sources->method('inventory')->willReturn([
-			1 => ['name' => 'CSV', 'class' => 'Provider'],
+			1 => ['name' => 'CSV', 'class' => 'Provider', 'icon' => '/icons/csv.svg'],
 			3 => ['name' => 'Unused', 'class' => 'UnusedProvider'],
 		]);
 
@@ -32,8 +32,8 @@ class AdminUsageControllerTest extends TestCase {
 		$this->assertSame(8, $data['reports']);
 		$this->assertSame(5, $data['storedReports']);
 		$this->assertSame([
-			['id' => 9966, 'name' => null, 'live' => 3, 'imports' => 0, 'scheduled' => 0],
-			['id' => 1, 'name' => 'CSV', 'live' => 0, 'imports' => 2, 'scheduled' => 1],
+			['id' => 9966, 'name' => null, 'icon' => null, 'live' => 3, 'imports' => 0, 'scheduled' => 0],
+			['id' => 1, 'name' => 'CSV', 'icon' => '/icons/csv.svg', 'live' => 0, 'imports' => 2, 'scheduled' => 1],
 		], $data['sources']);
 	}
 
@@ -44,7 +44,7 @@ class AdminUsageControllerTest extends TestCase {
 		$sources->method('inventory')->willThrowException(new \RuntimeException('private details'));
 
 		$data = $this->controller($usage, $sources)->index()->getData();
-		$this->assertSame([['id' => 1, 'name' => null, 'live' => 2, 'imports' => 0, 'scheduled' => 0]], $data['sources']);
+		$this->assertSame([['id' => 1, 'name' => null, 'icon' => null, 'live' => 2, 'imports' => 0, 'scheduled' => 0]], $data['sources']);
 		$this->assertStringNotContainsString('private details', json_encode($data, JSON_THROW_ON_ERROR));
 	}
 

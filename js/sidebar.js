@@ -158,7 +158,6 @@ OCA.Analytics.Sidebar = {
 
 OCA.Analytics.Sidebar.Report = {
     metadataChanged: false,
-    wizardTemplateJump: false,
 
     tabContainerReport: function () {
         const reportId = OCA.Analytics.currentDataset;
@@ -207,6 +206,10 @@ OCA.Analytics.Sidebar.Report = {
                     OCA.Analytics.Sidebar.Report.buildDatasetDropdown('sidebarReportDataset');
 
                     OCA.Analytics.Sidebar.Report.fillReportMetadataFields(data);
+                    if (data.type !== OCA.Analytics.TYPE_GROUP) {
+                        OCA.Analytics.Variables.report(document.getElementById('sidebarReportName'), document.getElementById('sidebarReportSubheader'),
+                            () => Number(data.type) === OCA.Analytics.TYPE_INTERNAL_DB && Number(data.dataset) > 0);
+                    }
                     OCA.Analytics.Sidebar.Report.assignEventListeners();
 
                     // build the sections depending on report type
@@ -216,10 +219,10 @@ OCA.Analytics.Sidebar.Report = {
 
                     if (data['type'] === OCA.Analytics.TYPE_GROUP) {
                         document.getElementById('sidebarReportExportButton').style.display = 'none';
-                        document.getElementById('sidebarReportNameHint').style.display = 'none';
-                    } else if (data['type'] === OCA.Analytics.TYPE_INTERNAL_DB) {
-                        // OCA.Analytics.Sidebar.Report.fillDatasetRelatedFields();
-                    } else if (!OCA.Analytics.datasources.options[data.type]) {
+                        return;
+                    }
+                    if (data.type === OCA.Analytics.TYPE_INTERNAL_DB) return;
+                    if (!OCA.Analytics.datasources.options[data.type]) {
                         // Never submit an empty form for an unavailable source, even if it is later enabled.
                         document.getElementById('sidebarReportUpdateButton').disabled = true;
                         document.getElementById('reportDatasourceSection').textContent = t('analytics', 'The selected data source is unavailable');
@@ -234,20 +237,6 @@ OCA.Analytics.Sidebar.Report = {
                     document.getElementById('tabContainerReport').innerHTML = table;
                 }
             });
-    },
-
-    decodeEscapedHtml: function (text) {
-        let map =
-            {
-                '&amp;': '&',
-                '&lt;': '<',
-                '&gt;': '>',
-                '&quot;': '"',
-                '&#039;': "'"
-            };
-        return text.replace(/&amp;|&lt;|&gt;|&quot;|&#039;/g, function (m) {
-            return map[m];
-        });
     },
 
     fillReportMetadataFields: function (data) {
@@ -269,9 +258,9 @@ OCA.Analytics.Sidebar.Report = {
     showWizardDatasetSummary: async function () {
         const summaryElement = document.getElementById('wizardNewDatasetSummary');
         const id = Number(document.getElementById('wizardNewDataset').value);
+        summaryElement.hidden = true;
         const summary = OCA.Analytics.datasets.find(dataset => Number(dataset.id) === id);
         if (!summary || !OCA.Analytics.Flexible.isFlexible(summary)) {
-            summaryElement.hidden = true;
             summaryElement.textContent = '';
             return;
         }
@@ -281,6 +270,7 @@ OCA.Analytics.Sidebar.Report = {
                 {method: 'GET', headers: OCA.Analytics.headers()},
                 t('analytics', 'Failed to load dataset')
             );
+            if (!summaryElement.isConnected || Number(document.getElementById('wizardNewDataset').value) !== id) return;
             // TRANSLATORS: {count} is the number of dataset columns, e.g. 5.
             summaryElement.textContent = t('analytics', 'Flexible dataset · All {count} columns are included in the report.', {
                 count: OCA.Analytics.Flexible.columns(descriptor).length,
@@ -315,23 +305,7 @@ OCA.Analytics.Sidebar.Report = {
     fillDatasourceRelatedFields: function (data) {
         // set the options for a data source
         if (data['link'] && data['link'].substring(0, 1) === '{') { // New format as of 3.1.0
-            let options = JSON.parse(data['link']);
-            for (let option in options) {
-                const optionField = document.getElementById(option);
-                if (!optionField) {
-                    continue;
-                }
-
-                const value = OCA.Analytics.Sidebar.Report.decodeEscapedHtml(options[option]);
-                if (optionField.dataset.type === 'sheetPicker') {
-                    optionField.dataset.pendingValue = value;
-                } else {
-                    optionField.value = value;
-                }
-                if (optionField.type === 'checkbox') {
-                    optionField.checked = true;
-                }
-            }
+            OCA.Analytics.Datasource.fillOptions(document.getElementById('reportDatasourceSection'), JSON.parse(data.link));
         } else if ((parseInt(data['type']) === OCA.Analytics.TYPE_GIT)) { // Old format before 3.1.0
             document.getElementById('user').value = data['link'].split('/')[0];
             document.getElementById('repository').value = data['link'].split('/')[1];
@@ -340,8 +314,6 @@ OCA.Analytics.Sidebar.Report = {
         } else if ((parseInt(data['type']) === OCA.Analytics.TYPE_INTERNAL_FILE)) { // Old format before 3.1.0
             document.getElementById('link').value = data['link'];
         }
-        const sheetPicker = document.querySelector('#reportDatasourceSection [data-type="sheetPicker"]');
-        if (sheetPicker) OCA.Analytics.Datasource.loadSheetOptions(sheetPicker);
     },
 
     assignEventListeners: function () {
@@ -350,8 +322,6 @@ OCA.Analytics.Sidebar.Report = {
         document.getElementById('sidebarReportExportButton').addEventListener('click', OCA.Analytics.Sidebar.Report.handleExportButton);
         document.getElementById('sidebarReportName').addEventListener('change', OCA.Analytics.Sidebar.Report.indicatorMetadataWasChanged);
         document.getElementById('sidebarReportParent').addEventListener('change', OCA.Analytics.Sidebar.Report.indicatorMetadataWasChanged);
-        document.getElementById('sidebarReportNameHint').addEventListener('click', OCA.Analytics.Sidebar.Report.handleNameHint);
-        document.getElementById('sidebarReportSubheaderHint').addEventListener('click', OCA.Analytics.Sidebar.Report.handleNameHint);
         document.getElementById('sidebarReportGroupHint').addEventListener('click', OCA.Analytics.Sidebar.Report.handleGroupHint);
         document.getElementById('sidebarReportDimensionHint').addEventListener('click', OCA.Analytics.Sidebar.Report.handleDimensionHint);
     },
@@ -420,513 +390,6 @@ OCA.Analytics.Sidebar.Report = {
         }
     },
 
-    handleDatasourceChangeWizard: function () {
-        const type = parseInt(document.getElementById('wizardNewDatasource').value);
-        document.getElementById('wizardNewTypeOptionsRow').style.display = 'table-row';
-        document.getElementById('wizardNewDatasourceSection').innerHTML = '';
-        document.getElementById('wizardNewDatasourceSection').appendChild(OCA.Analytics.Datasource.buildDatasourceRelatedForm(type, true));
-        OCA.Analytics.Sidebar.Report.buildTemplateDropdownWizard(type);
-        OCA.Analytics.Sidebar.Report.updateWizardVisualTemplateState(OCA.Analytics.Sidebar.Report.getSelectedTemplateWizard());
-        OCA.Analytics.Sidebar.Report.syncGlobalTemplateSelection();
-    },
-
-    buildTemplateDropdownWizard: function (datasourceType) {
-        const templateRow = document.getElementById('wizardNewTypeTemplateRow');
-        const templateSelect = document.getElementById('wizardNewDatasourceTemplate');
-        templateSelect.innerHTML = '';
-
-        let option = document.createElement('option');
-        option.value = '';
-        option.innerText = t('analytics', 'No template');
-        templateSelect.appendChild(option);
-
-        if (isNaN(datasourceType)) {
-            templateRow.style.display = 'none';
-            return;
-        }
-
-        const templatesByDatasource = OCA.Analytics?.datasources?.reportTemplates || {};
-        const templates = templatesByDatasource[datasourceType] || {};
-        const sortableTemplates = Object.entries(templates).sort((a, b) => {
-            const aName = (a[1]?.name || a[0]).toLowerCase();
-            const bName = (b[1]?.name || b[0]).toLowerCase();
-            return aName.localeCompare(bName);
-        });
-
-        if (sortableTemplates.length === 0) {
-            templateRow.style.display = 'none';
-            return;
-        }
-
-        sortableTemplates.forEach(([templateId, templateDefinition]) => {
-            let templateOption = document.createElement('option');
-            templateOption.value = templateId;
-            templateOption.innerText = templateDefinition.name || templateId;
-            templateSelect.appendChild(templateOption);
-        });
-
-        templateRow.style.display = 'table-row';
-        if (OCA.Analytics.Sidebar.Report.isTemplateDrivenWizardFlow()) {
-            templateRow.style.display = 'none';
-        }
-    },
-
-    isTemplateDrivenWizardFlow: function () {
-        const globalTemplateSelect = document.getElementById('wizardNewGlobalTemplate');
-        return OCA.Analytics.Sidebar.Report.wizardTemplateJump === true
-            && !!globalTemplateSelect
-            && globalTemplateSelect.value !== '';
-    },
-
-    getGlobalTemplatesWizard: function () {
-        const datasources = OCA.Analytics?.datasources?.datasources || {};
-        const templatesByDatasource = OCA.Analytics?.datasources?.reportTemplates || {};
-        const sortedDatasources = Object.entries(datasources).sort((a, b) => a[1].localeCompare(b[1]));
-        const groups = [];
-
-        sortedDatasources.forEach(([datasourceType, datasourceName]) => {
-            const templates = templatesByDatasource[datasourceType] || {};
-            const sortableTemplates = Object.entries(templates).sort((a, b) => {
-                const aName = (a[1]?.name || a[0]).toLowerCase();
-                const bName = (b[1]?.name || b[0]).toLowerCase();
-                return aName.localeCompare(bName);
-            });
-            if (sortableTemplates.length === 0) {
-                return;
-            }
-
-            groups.push({
-                datasourceType: datasourceType,
-                datasourceName: datasourceName,
-                templates: sortableTemplates,
-            });
-        });
-
-        return groups;
-    },
-
-    buildGlobalTemplateDropdownWizard: function () {
-        const globalTemplateSelect = document.getElementById('wizardNewGlobalTemplate');
-        if (!globalTemplateSelect) {
-            return;
-        }
-        globalTemplateSelect.innerHTML = '';
-
-        let emptyOption = document.createElement('option');
-        emptyOption.value = '';
-        emptyOption.innerText = t('analytics', 'No template');
-        globalTemplateSelect.appendChild(emptyOption);
-
-        OCA.Analytics.Sidebar.Report.getGlobalTemplatesWizard().forEach((groupDefinition) => {
-            let group = document.createElement('optgroup');
-            group.label = groupDefinition.datasourceName;
-
-            groupDefinition.templates.forEach(([templateId, templateDefinition]) => {
-                let option = document.createElement('option');
-                option.value = groupDefinition.datasourceType + '::' + templateId;
-                option.innerText = templateDefinition.name || templateId;
-                group.appendChild(option);
-            });
-
-            globalTemplateSelect.appendChild(group);
-        });
-    },
-
-    buildGlobalTemplateListWizard: function () {
-        const templateList = document.getElementById('wizardNewTemplateList');
-        if (!templateList) {
-            return;
-        }
-        templateList.innerHTML = '';
-
-        const groupDefinitions = OCA.Analytics.Sidebar.Report.getGlobalTemplatesWizard();
-        if (groupDefinitions.length === 0) {
-            let emptyText = document.createElement('div');
-            emptyText.classList.add('wizardNewTemplateListEmpty');
-            emptyText.innerText = t('analytics', 'No templates available');
-            templateList.appendChild(emptyText);
-            return;
-        }
-
-        groupDefinitions.forEach((groupDefinition) => {
-            let groupContainer = document.createElement('div');
-            groupContainer.classList.add('wizardNewTemplateListGroup');
-
-            let groupHeader = document.createElement('h3');
-            groupHeader.classList.add('wizardNewTemplateListGroupHeader');
-            groupHeader.innerText = groupDefinition.datasourceName;
-            groupContainer.appendChild(groupHeader);
-
-            let itemList = document.createElement('div');
-            itemList.classList.add('wizardNewTemplateItems');
-
-            groupDefinition.templates.forEach(([templateId, templateDefinition]) => {
-                let itemButton = document.createElement('button');
-                itemButton.type = 'button';
-                itemButton.classList.add('wizardNewTemplateItem');
-                itemButton.dataset.value = groupDefinition.datasourceType + '::' + templateId;
-
-                let icon = document.createElement('span');
-                icon.classList.add('icon-analytics-report', 'wizardNewTemplateItemIcon');
-                itemButton.appendChild(icon);
-
-                let label = document.createElement('span');
-                label.classList.add('wizardNewTemplateItemLabel');
-                label.innerText = templateDefinition.name || templateId;
-                itemButton.appendChild(label);
-
-                itemButton.addEventListener('click', function () {
-                    OCA.Analytics.Sidebar.Report.selectGlobalTemplateWizard(itemButton.dataset.value);
-                });
-
-                itemList.appendChild(itemButton);
-            });
-
-            groupContainer.appendChild(itemList);
-            templateList.appendChild(groupContainer);
-        });
-
-        OCA.Analytics.Sidebar.Report.updateGlobalTemplateListSelectionWizard();
-    },
-
-    selectGlobalTemplateWizard: function (combinedValue) {
-        const globalSelect = document.getElementById('wizardNewGlobalTemplate');
-        if (!globalSelect) {
-            return;
-        }
-        OCA.Analytics.Sidebar.Report.wizardTemplateJump = true;
-        globalSelect.value = combinedValue;
-        OCA.Analytics.Sidebar.Report.handleGlobalTemplateChangeWizard();
-    },
-
-    updateGlobalTemplateListSelectionWizard: function () {
-        const globalSelect = document.getElementById('wizardNewGlobalTemplate');
-        if (!globalSelect) {
-            return;
-        }
-
-        const selectedValue = globalSelect.value;
-        const templateButtons = document.querySelectorAll('#wizardNewTemplateList .wizardNewTemplateItem');
-        templateButtons.forEach((templateButton) => {
-            if (templateButton.dataset.value === selectedValue && selectedValue !== '') {
-                templateButton.classList.add('wizardNewTemplateItemSelected');
-            } else {
-                templateButton.classList.remove('wizardNewTemplateItemSelected');
-            }
-        });
-    },
-
-    getSelectedTemplateWizard: function () {
-        const datasourceType = parseInt(document.getElementById('wizardNewDatasource').value);
-        const templateId = document.getElementById('wizardNewDatasourceTemplate').value;
-        if (isNaN(datasourceType) || templateId === '') {
-            return null;
-        }
-        const templatesByDatasource = OCA.Analytics?.datasources?.reportTemplates || {};
-        const templates = templatesByDatasource[datasourceType] || {};
-        return templates[templateId] || null;
-    },
-
-    setWizardTypeMode: function (mode) {
-        const realtimeButton = document.getElementById('wizardNewTypeRealtime');
-        const storedButton = document.getElementById('wizardNewTypeStored');
-        const modeRow = document.getElementById('wizardNewTypeModeRow');
-        const datasourceRow = document.getElementById('wizardNewTypeDatasourceRow');
-        const optionsRow = document.getElementById('wizardNewTypeOptionsRow');
-        const templateRow = document.getElementById('wizardNewTypeTemplateRow');
-        const storedRow = document.getElementById('wizardNewTypeStoredRow');
-        const datasetRow = document.getElementById('wizardNewTypeDatasetRow');
-        const dimensionRow = document.getElementById('wizardNewTypeDimensionRow');
-        const isTemplateFlow = OCA.Analytics.Sidebar.Report.isTemplateDrivenWizardFlow();
-
-        if (modeRow) {
-            modeRow.style.display = isTemplateFlow ? 'none' : 'table-row';
-        }
-
-        if (mode === 'stored') {
-            datasourceRow.style.display = 'none';
-            optionsRow.style.display = 'none';
-            templateRow.style.display = 'none';
-            storedRow.style.display = 'table-row';
-            datasetRow.style.display = 'none';
-            dimensionRow.style.display = 'none';
-            storedButton.classList.add('analyticsPrimary');
-            realtimeButton.classList.remove('analyticsPrimary');
-            OCA.Analytics.Sidebar.Report.updateWizardVisualTemplateState(null);
-            return;
-        }
-
-        const datasourceType = parseInt(document.getElementById('wizardNewDatasource').value);
-        datasourceRow.style.display = 'table-row';
-        storedRow.style.display = 'none';
-        datasetRow.style.display = 'none';
-        dimensionRow.style.display = 'none';
-        optionsRow.style.display = isNaN(datasourceType) ? 'none' : 'table-row';
-        realtimeButton.classList.add('analyticsPrimary');
-        storedButton.classList.remove('analyticsPrimary');
-        OCA.Analytics.Sidebar.Report.buildTemplateDropdownWizard(datasourceType);
-        if (isTemplateFlow) {
-            datasourceRow.style.display = 'none';
-            templateRow.style.display = 'none';
-        }
-        OCA.Analytics.Sidebar.Report.updateWizardVisualTemplateState(OCA.Analytics.Sidebar.Report.getSelectedTemplateWizard());
-    },
-
-    handleTemplateChangeWizard: function () {
-        const template = OCA.Analytics.Sidebar.Report.getSelectedTemplateWizard();
-        OCA.Analytics.Sidebar.Report.applyTemplateToDatasourceSettingsWizard(template);
-        OCA.Analytics.Sidebar.Report.applyTemplateMetadataToGeneralWizard(template);
-        OCA.Analytics.Sidebar.Report.updateWizardVisualTemplateState(template);
-        OCA.Analytics.Sidebar.Report.syncGlobalTemplateSelection();
-    },
-
-    handleGlobalTemplateChangeWizard: function () {
-        const globalValue = document.getElementById('wizardNewGlobalTemplate').value;
-        if (globalValue === '') {
-            OCA.Analytics.Sidebar.Report.wizardTemplateJump = false;
-            document.getElementById('wizardNewDatasourceTemplate').value = '';
-            OCA.Analytics.Sidebar.Report.handleTemplateChangeWizard();
-            OCA.Analytics.Sidebar.Report.updateGlobalTemplateListSelectionWizard();
-            return;
-        }
-        OCA.Analytics.Sidebar.Report.wizardTemplateJump = true;
-
-        const separatorIndex = globalValue.indexOf('::');
-        if (separatorIndex === -1) {
-            return;
-        }
-        const datasourceType = globalValue.substring(0, separatorIndex);
-        const templateId = globalValue.substring(separatorIndex + 2);
-
-        OCA.Analytics.Sidebar.Report.setWizardTypeMode('realtime');
-        document.getElementById('wizardNewDatasource').value = datasourceType;
-        OCA.Analytics.Sidebar.Report.handleDatasourceChangeWizard();
-        document.getElementById('wizardNewDatasourceTemplate').value = templateId;
-        OCA.Analytics.Sidebar.Report.handleTemplateChangeWizard();
-        OCA.Analytics.Sidebar.Report.updateGlobalTemplateListSelectionWizard();
-
-        if (OCA.Analytics?.Wizard?.currentSlide === 1) {
-            OCA.Analytics.Wizard.next();
-            OCA.Analytics.Wizard.next();
-        } else if (OCA.Analytics?.Wizard?.currentSlide === 2) {
-            OCA.Analytics.Wizard.next();
-        }
-    },
-
-    syncGlobalTemplateSelection: function () {
-        const globalSelect = document.getElementById('wizardNewGlobalTemplate');
-        if (!globalSelect) {
-            return;
-        }
-        const datasourceType = document.getElementById('wizardNewDatasource').value;
-        const templateId = document.getElementById('wizardNewDatasourceTemplate').value;
-        if (templateId === '') {
-            globalSelect.value = '';
-            OCA.Analytics.Sidebar.Report.updateGlobalTemplateListSelectionWizard();
-            return;
-        }
-
-        const combinedValue = datasourceType + '::' + templateId;
-        if (globalSelect.querySelector('option[value="' + combinedValue + '"]')) {
-            globalSelect.value = combinedValue;
-        }
-        OCA.Analytics.Sidebar.Report.updateGlobalTemplateListSelectionWizard();
-    },
-
-    applyTemplateToDatasourceSettingsWizard: function (templateDefinition) {
-        if (!templateDefinition || !templateDefinition.report || !templateDefinition.report.link) {
-            return;
-        }
-
-        let linkOptions = templateDefinition.report.link;
-        if (typeof linkOptions === 'string') {
-            try {
-                linkOptions = JSON.parse(linkOptions);
-            } catch (error) {
-                return;
-            }
-        }
-
-        if (typeof linkOptions !== 'object' || linkOptions === null) {
-            return;
-        }
-
-        for (const [key, value] of Object.entries(linkOptions)) {
-            const input = document.querySelector('#wizardNewDatasourceSection #' + key);
-            if (!input) {
-                continue;
-            }
-
-            if (input.type === 'checkbox') {
-                input.checked = value === true || value === 'true' || value === 1 || value === '1';
-            } else {
-                input.value = value ?? '';
-            }
-        }
-    },
-
-    applyTemplateMetadataToGeneralWizard: function (templateDefinition) {
-        if (!templateDefinition || !templateDefinition.report) {
-            return;
-        }
-
-        const report = templateDefinition.report;
-        if (typeof report.name === 'string' && report.name !== '') {
-            document.getElementById('wizardNewName').value = report.name;
-        }
-        if (typeof report.subheader === 'string') {
-            document.getElementById('wizardNewSubheader').value = report.subheader;
-        }
-    },
-
-    updateWizardVisualTemplateState: function (templateDefinition) {
-        OCA.Analytics.Sidebar.Report.updateWizardLayoutPreview();
-        const visualHint = document.getElementById('wizardNewVisualTemplateHint');
-        const chartInputs = document.querySelectorAll('input[name="chart"], input[name="table"]');
-        const hasTemplate = !!(templateDefinition && templateDefinition.report);
-
-        if (!hasTemplate) {
-            chartInputs.forEach((input) => {
-                input.disabled = false;
-            });
-            if (visualHint) {
-                visualHint.style.display = 'none';
-            }
-            return;
-        }
-
-        OCA.Analytics.Sidebar.Report.applyTemplateVisualizationWizard(templateDefinition.report);
-        OCA.Analytics.Sidebar.Report.updateWizardLayoutPreview();
-
-        chartInputs.forEach((input) => {
-            input.disabled = true;
-        });
-        if (visualHint) {
-            visualHint.style.display = 'block';
-        }
-    },
-
-    applyTemplateVisualizationWizard: function (templateReport) {
-        const chartNone = document.getElementById('chartNone');
-        const tableNone = document.getElementById('chartTableNone');
-        const table = document.getElementById('chartTable');
-        const chartBar = document.getElementById('chartBar');
-        const visualization = templateReport.visualization || 'table';
-        const chartValue = templateReport.chart || '';
-
-        if (tableNone) {
-            tableNone.checked = true;
-        }
-        if (table) {
-            table.checked = false;
-        }
-        if (chartNone) {
-            chartNone.checked = true;
-        }
-
-        const chartInput = chartValue !== '' ? document.querySelector('input[name="chart"][value="' + chartValue + '"]') : null;
-
-        if (visualization === 'ct') {
-            if (tableNone) {
-                tableNone.checked = false;
-            }
-            if (table) {
-                table.checked = true;
-            }
-            if (chartInput) {
-                chartInput.checked = true;
-            } else if (chartBar) {
-                chartBar.checked = true;
-            }
-        } else if (visualization === 'chart') {
-            if (chartInput) {
-                chartInput.checked = true;
-            } else if (chartBar) {
-                chartBar.checked = true;
-            }
-        } else {
-            if (tableNone) {
-                tableNone.checked = false;
-            }
-            if (table) {
-                table.checked = true;
-            }
-            if (chartNone) {
-                chartNone.checked = true;
-            }
-        }
-    },
-
-    updateWizardLayoutPreview: function () {
-        const chart = document.getElementById('wizardReportPreviewChart');
-        const table = document.getElementById('wizardReportPreviewTable');
-        if (!chart || !table) return;
-
-        const selectedChart = document.querySelector('#analyticsWizard input[name="chart"]:checked');
-        const hasChart = selectedChart && selectedChart.id !== 'chartNone';
-        chart.hidden = !hasChart;
-        // Reuse the selected option's icon, including template-selected chart types.
-        chart.className = 'wizardReportPreviewChart';
-        if (hasChart) {
-            const icon = selectedChart.parentElement.previousElementSibling;
-            const iconClass = Array.from(icon.classList).find(name => name.startsWith('icon-analytics-chart') && name !== 'icon-analytics-charts-wizard');
-            if (iconClass) chart.classList.add(iconClass);
-        }
-        table.hidden = !document.getElementById('chartTable').checked;
-    },
-
-    applyTemplateOptionsToReport: function (reportId, templateDefinition) {
-        if (!templateDefinition || !templateDefinition.options) {
-            return Promise.resolve(reportId);
-        }
-
-        const options = templateDefinition.options;
-        return fetch(OC.generateUrl('apps/analytics/report/') + reportId + '/options', {
-            method: 'POST',
-            headers: OCA.Analytics.headers(),
-            body: JSON.stringify({
-                chartoptions: options.chartoptions ?? '',
-                dataoptions: options.dataoptions ?? '',
-                filteroptions: options.filteroptions ?? '',
-                tableoptions: options.tableoptions ?? ''
-            })
-        }).then(() => reportId);
-    },
-
-    // todo: remove
-    fillDatasetRelatedFields: function () {
-        const dataset = parseInt(document.getElementById('sidebarReportDataset').value);
-        const datasource = parseInt(document.getElementById('sidebarReportDatasource').value);
-
-        if (dataset === 0) {
-            document.getElementById('sidebarReportDimension1').disabled = false;
-            document.getElementById('sidebarReportDimension2').disabled = false;
-            document.getElementById('sidebarReportValue').disabled = false;
-        } else if (datasource === OCA.Analytics.TYPE_INTERNAL_DB) {
-            let dim1 = OCA.Analytics.datasets.find(x => parseInt(x.id) === dataset)['dimension1'];
-            document.getElementById('sidebarReportDimension1').value = dim1;
-            let dim2 = OCA.Analytics.datasets.find(x => parseInt(x.id) === dataset)['dimension2'];
-            document.getElementById('sidebarReportDimension2').value = dim2;
-            let value = OCA.Analytics.datasets.find(x => parseInt(x.id) === dataset)['value'];
-            document.getElementById('sidebarReportValue').value = value;
-            document.getElementById('sidebarReportValue').disabled = true;
-            document.getElementById('sidebarReportDimension2').disabled = true;
-            document.getElementById('sidebarReportDimension1').disabled = true;
-        }
-    },
-
-    handleNameHint: function () {
-        let header = t('analytics', 'Text variables');
-        let text = '%lastUpdateDate%<br>' +
-            '%lastUpdateTime%<br>' +
-            '%currentDate%<br>' +
-            '%currentTime%<br>' +
-            '%now% (timestamp)<br>' +
-            '%owner%';
-        let guidance = t('analytics', 'Text variables can be used in the name or subheader.<br>They are replaced when the report is executed.');
-        OCA.Analytics.Notification.info(header, text, guidance);
-    },
-
     handleGroupHint: function () {
         let text = t('analytics', 'Reports can be grouped into a folder structure.') +
             '<br>' +
@@ -966,7 +429,7 @@ OCA.Analytics.Sidebar.Report = {
         tableParent.appendChild(option);
 
         for (let dataset of OCA.Analytics.reports) {
-            if (parseInt(dataset.type) === OCA.Analytics.TYPE_GROUP) {
+            if (dataset.item_type === 'report' && Number(dataset.type) === OCA.Analytics.TYPE_GROUP) {
                 option = document.createElement('option');
                 option.text = dataset.name;
                 option.value = dataset.id;
@@ -975,15 +438,21 @@ OCA.Analytics.Sidebar.Report = {
         }
     },
 
-    buildDatasetDropdown: function (element, wizard) {
+    buildDatasetDropdown: async function (element, wizard) {
         let tableParent = document.getElementById(element);
         tableParent.innerHTML = '';
         let option = document.createElement('option');
         option.innerText = t('analytics', 'Please select');
+        if (wizard) option.value = '';
         tableParent.add(option);
 
-        OCA.Analytics.Report.Backend.getDatasetDefinitions();
+        // The sidebar uses the loaded navigation list. Refresh it for the wizard only.
+        if (wizard) {
+            await OCA.Analytics.Report.Backend.getDatasetDefinitions();
+            if (!tableParent.isConnected) return;
+        }
         for (let dataset of OCA.Analytics.datasets) {
+            if (Number(dataset.type) === OCA.Analytics.TYPE_GROUP) continue;
             option = document.createElement('option');
             option.text = dataset.name;
             option.value = dataset.id;
@@ -1048,147 +517,25 @@ OCA.Analytics.Sidebar.Report = {
             });
     },
 
-    create: function () {
-        let error = '';
-        let name = document.getElementById('wizardNewName').value;
-        let subheader = document.getElementById('wizardNewSubheader').value;
-        let grouping = document.getElementById('wizardNewGrouping').value;
-        let type = document.getElementById('wizardNewDatasource').value;
-        let dataset = document.getElementById('wizardNewDataset').value;
-        let dimension1 = document.getElementById('wizardNewDimension1').value;
-        let dimension2 = document.getElementById('wizardNewDimension2').value;
-        let value = document.getElementById('wizardNewValue').value;
-        let visualization = 'table';
-        let chart = document.querySelector('input[name="chart"]:checked').value;
-        let selectedTemplate = null;
-
-        let option = {};
-        let inputFields = document.querySelectorAll('#wizardNewDatasourceSection input, #wizardNewDatasourceSection select');
-        for (let inputField of inputFields) {
-            option[inputField.id] = inputField.value;
-        }
-        let link = JSON.stringify(option);
-
-        const isStoredType = document.getElementById('wizardNewTypeStored').classList.contains('analyticsPrimary');
-        if (isStoredType) {
-            type = OCA.Analytics.TYPE_INTERNAL_DB;
-        } else {
-            selectedTemplate = OCA.Analytics.Sidebar.Report.getSelectedTemplateWizard();
-        }
-        if (document.getElementById('wizardNewTypeStoredNew').classList.contains('analyticsPrimary')) {
-            dataset = 0;
-        }
-
-        if (!document.getElementById('chartNone').checked && !document.getElementById('chartTableNone').checked) {
-            // both are not "none"
-            visualization = 'ct';
-        } else if (!document.getElementById('chartNone').checked) {
-            // both are not "none"
-            visualization = 'chart';
-        }
-
-        if (name === '') {
-            error = t('analytics', 'The report name is missing');
-        } else if (type === '' || (type === 2 && dataset === '')) {
-            error = t('analytics', 'The report type selection is missing');
-        } else if (document.getElementById('chartNone').checked && document.getElementById('chartTableNone').checked) {
-            error = t('analytics', 'At least one visualization selection is required');
-        }
-
-        if (error !== '') {
-            OCA.Analytics.Notification.notification('error', error);
-            return;
-        }
-        const selectedDataset = OCA.Analytics.datasets.find(item => Number(item.id) === Number(dataset));
-        if (OCA.Analytics.Flexible.isFlexible(selectedDataset)) {
-            dimension1 = '';
-            dimension2 = '';
-            value = '';
-        }
-
-        let payload = {
-            name: name,
-            subheader: subheader,
-            parent: grouping,
-            type: type,
-            dataset: dataset,
-            link: link,
-            visualization: visualization,
-            chart: chart,
-            dimension1: dimension1,
-            dimension2: dimension2,
-            value: value
-        };
-
-        if (selectedTemplate && selectedTemplate.report) {
-            const templateReport = selectedTemplate.report;
-            payload = {
-                ...payload,
-                name: name !== '' ? name : (templateReport.name || name),
-                subheader: subheader !== '' ? subheader : (templateReport.subheader || subheader),
-                link: link,
-                visualization: templateReport.visualization || visualization,
-                chart: templateReport.chart || chart,
-                dimension1: templateReport.dimension1 || dimension1,
-                dimension2: templateReport.dimension2 || dimension2,
-                value: templateReport.value || value
-            };
-        }
-
-        let requestUrl = OC.generateUrl('apps/analytics/report');
-        fetch(requestUrl, {
+    create: async function (payload, selectedTemplate) {
+        const response = await fetch(OC.generateUrl('apps/analytics/report'), {
             method: 'POST',
             headers: OCA.Analytics.headers(),
-            body: JSON.stringify(payload)
-        })
-            .then(async response => {
-                const id = await response.json();
-                if (!response.ok || !Number.isInteger(id) || id <= 0) {
-                    throw new Error(id?.error || t('analytics', 'Request could not be processed'));
-                }
-                return OCA.Analytics.Sidebar.Report.applyTemplateOptionsToReport(id, selectedTemplate);
-            })
-            .then(id => {
-                return fetch(OC.generateUrl('apps/analytics/report/') + id, {
-                    method: 'GET',
-                    headers: OCA.Analytics.headers(),
-                });
-            })
-            .then(response => response.json())
-            .then(data => {
-                OCA.Analytics.Wizard.close();
-                data.item_type = 'report';
-                OCA.Analytics.Navigation.addNavigationItem(data);
-                const anchor = document.querySelector('#navigationDatasets a[data-id="' + data.id + '"][data-item_type="report"]');
-                anchor?.click();
-            })
-            .catch(error => OCA.Analytics.Notification.notification('error', error.message));
-    },
-
-    // not used; rework to be done as the fileId is expected now
-    createFromDataFile: function (file = '') {
-        let requestUrl = OC.generateUrl('apps/analytics/report/file');
-        fetch(requestUrl, {
-            method: 'POST',
+            body: JSON.stringify({...payload, options: selectedTemplate?.options ?? {}})
+        });
+        const id = await response.json();
+        if (!response.ok || !Number.isInteger(id) || id <= 0) {
+            throw new Error(id?.error || t('analytics', 'Request could not be processed'));
+        }
+        const report = await fetch(OC.generateUrl('apps/analytics/report/') + id, {
+            method: 'GET',
             headers: OCA.Analytics.headers(),
-            body: JSON.stringify({
-                file: file,
-            })
-        })
-            .then(response => response.json())
-            .then(id => {
-                return fetch(OC.generateUrl('apps/analytics/report/') + id, {
-                    method: 'GET',
-                    headers: OCA.Analytics.headers(),
-                });
-            })
-            .then(response => response.json())
-            .then(data => {
-                data.item_type = 'report';
-                OCA.Analytics.Navigation.addNavigationItem(data);
-                const anchor = document.querySelector('#navigationDatasets a[data-id="' + data.id + '"][data-item_type="report"]');
-                anchor?.click();
-            });
+        }).then(response => response.ok && response.json()).catch(() => null);
+        if (Number(report?.id) !== id) {
+            OCA.Analytics.Notification.notification('error', t('analytics', 'The report was created. Reload Analytics to open it.'));
+            return null;
+        }
+        return report;
     },
 
     update: function () {
@@ -1197,11 +544,7 @@ OCA.Analytics.Sidebar.Report = {
         button.classList.add('loading');
         button.disabled = true;
 
-        let option = {};
-        let inputFields = document.querySelectorAll('#reportDatasourceSection input, #reportDatasourceSection select, #reportDatasourceSection textarea');
-        for (let inputField of inputFields) {
-            option[inputField.id] = inputField.value;
-        }
+        const option = OCA.Analytics.Datasource.readOptions(document.getElementById('reportDatasourceSection'));
 
         let chartOptionsText = document.getElementById('sidebarReportChartOptions').value;
         let chartOptionsObject;
@@ -1275,7 +618,6 @@ OCA.Analytics.Sidebar.Report = {
                     OCA.Analytics.Report.resetContentArea();
                     OCA.Analytics.Report.buildReport();
                     OCA.Analytics.Navigation.init(OCA.Analytics.Navigation.getNavigationTuple('report', reportId));
-                    OCA.Analytics.Report.Backend.getDatasetDefinitions();
                 } else {
                     if (!OCA.Analytics.isDataset) {
                         OCA.Analytics.Report.resetContentArea();
@@ -1388,73 +730,6 @@ OCA.Analytics.Sidebar.Report = {
                 OCA.Analytics.Sidebar.Backend.setButtonBusy(button, false);
             });
     },
-
-    wizard: function () {
-        const wizardDialog = document.getElementById('analyticsWizard');
-        if (wizardDialog && wizardDialog.dataset.reportWizardInitialized === '1') {
-            return;
-        }
-        if (wizardDialog) {
-            wizardDialog.dataset.reportWizardInitialized = '1';
-        }
-        OCA.Analytics.Sidebar.Report.wizardTemplateJump = false;
-
-        wizardDialog.querySelectorAll('input[name="chart"], input[name="table"]').forEach(input => {
-            input.addEventListener('change', OCA.Analytics.Sidebar.Report.updateWizardLayoutPreview);
-        });
-        OCA.Analytics.Sidebar.Report.updateWizardLayoutPreview();
-
-        document.getElementById('wizardNewCreate').addEventListener('click', OCA.Analytics.Sidebar.Report.create);
-        document.getElementById('wizardNewCancel').addEventListener('click', OCA.Analytics.Wizard.cancel);
-        document.getElementById('wizardNewTemplateOwnReport').addEventListener('click', function () {
-            OCA.Analytics.Sidebar.Report.wizardTemplateJump = false;
-            OCA.Analytics.Sidebar.Report.setWizardTypeMode('realtime');
-            if (OCA.Analytics?.Wizard?.currentSlide === 1) {
-                OCA.Analytics.Wizard.next();
-            }
-        });
-
-        document.getElementById('wizardNewTypeRealtime').addEventListener('click', function () {
-            OCA.Analytics.Sidebar.Report.setWizardTypeMode('realtime');
-        });
-        document.getElementById('wizardNewTypeStored').addEventListener('click', function () {
-            OCA.Analytics.Sidebar.Report.setWizardTypeMode('stored');
-        })
-
-        document.getElementById('wizardNewTypeStoredNew').addEventListener('click', function () {
-            document.getElementById('wizardNewTypeDatasetRow').style.display = 'none';
-            document.getElementById('wizardNewTypeDimensionRow').style.display = 'table-row';
-            document.getElementById('wizardNewTypeStoredNew').classList.add('analyticsPrimary');
-            document.getElementById('wizardNewTypeStoredOld').classList.remove('analyticsPrimary');
-            document.getElementById('wizardNewDatasetSummary').hidden = true;
-        })
-
-        document.getElementById('wizardNewTypeStoredOld').addEventListener('click', function () {
-            document.getElementById('wizardNewTypeDatasetRow').style.display = 'table-row';
-            document.getElementById('wizardNewTypeDimensionRow').style.display = 'none';
-            document.getElementById('wizardNewTypeStoredNew').classList.remove('analyticsPrimary');
-            document.getElementById('wizardNewTypeStoredOld').classList.add('analyticsPrimary');
-            OCA.Analytics.Sidebar.Report.showWizardDatasetSummary();
-        })
-
-        OCA.Analytics.Datasource.buildDropdown('wizardNewDatasource').then(() => {
-            OCA.Analytics.Sidebar.Report.buildGlobalTemplateDropdownWizard();
-            OCA.Analytics.Sidebar.Report.buildGlobalTemplateListWizard();
-        });
-        document.addEventListener('analytics:registeredDatasourcesLoaded', function () {
-            OCA.Analytics.Sidebar.Report.buildGlobalTemplateDropdownWizard();
-            OCA.Analytics.Sidebar.Report.buildGlobalTemplateListWizard();
-        }, {once: true});
-        document.getElementById('wizardNewDatasource').addEventListener('change', OCA.Analytics.Sidebar.Report.handleDatasourceChangeWizard);
-        document.getElementById('wizardNewDatasourceTemplate').addEventListener('change', OCA.Analytics.Sidebar.Report.handleTemplateChangeWizard);
-        document.getElementById('wizardNewGlobalTemplate').addEventListener('change', OCA.Analytics.Sidebar.Report.handleGlobalTemplateChangeWizard);
-
-        OCA.Analytics.Sidebar.Report.buildGroupingDropdown('wizardNewGrouping');
-        OCA.Analytics.Sidebar.Report.buildDatasetDropdown('wizardNewDataset', true);
-        document.getElementById('wizardNewDataset').addEventListener('change', OCA.Analytics.Sidebar.Report.showWizardDatasetSummary);
-        OCA.Analytics.Sidebar.Report.setWizardTypeMode('realtime');
-    },
-
 };
 
 OCA.Analytics.Sidebar.Data = {
@@ -1526,10 +801,11 @@ OCA.Analytics.Sidebar.Data = {
                     document.getElementById('apiLink').addEventListener('click', OCA.Analytics.Sidebar.Data.handleDataApiButton);
 
                     if (!OCA.Analytics.Flexible.isFlexible(data)) {
-                        document.getElementById('sidebarDataDimension1Hint').addEventListener('click', OCA.Analytics.Sidebar.Data.handleDimensionHint);
-                        document.getElementById('sidebarDataDimension2Hint').addEventListener('click', OCA.Analytics.Sidebar.Data.handleDimensionHint);
-                        document.getElementById('DataDimension1').addEventListener('click', OCA.Analytics.Report.showDropDownList);
-                        document.getElementById('DataDimension2').addEventListener('click', OCA.Analytics.Report.showDropDownList);
+                        for (const id of ['DataDimension1', 'DataDimension2']) {
+                            const input = document.getElementById(id);
+                            OCA.Analytics.Variables.dimension(input);
+                            input.addEventListener('click', OCA.Analytics.Report.showDropDownList);
+                        }
                     }
 
                     OCA.Analytics.Sidebar.assignSectionHeaderClickEvents();
@@ -1593,13 +869,6 @@ OCA.Analytics.Sidebar.Data = {
             inputCell.className = 'flexibleRecordInput';
             inputCell.appendChild(input);
             row.append(label, inputCell);
-            if (column.role === 'dimension' && input.type === 'text') {
-                const hint = document.createElement('a');
-                hint.title = t('analytics', 'Variables');
-                hint.appendChild(Object.assign(document.createElement('div'), {className: 'icon-info'}));
-                hint.addEventListener('click', this.handleDimensionHint);
-                row.appendChild(hint);
-            }
             form.appendChild(row);
         });
         const lastInput = [...form.querySelectorAll('[data-flexible-column-type]')].at(-1);
@@ -1646,15 +915,6 @@ OCA.Analytics.Sidebar.Data = {
         } catch (error) {
             OCA.Analytics.Notification.notification('error', error.message);
         }
-    },
-
-    handleDimensionHint: function () {
-        let header = t('analytics', 'Text variables');
-        let text = '%currentDate%<br>' +
-            '%currentTime%<br>' +
-            '%now% (timestamp)';
-        let guidance = t('analytics', 'Text variables can be used in the dimensions.<br>They are replaced when the data is added.');
-        OCA.Analytics.Notification.info(header, text, guidance);
     },
 
     handleDataUpdateButton: function () {

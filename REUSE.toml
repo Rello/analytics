@@ -6,6 +6,19 @@ SPDX-PackageSupplier = "Marcel Scherello <analytics@scherello.de>"
 SPDX-PackageDownloadLocation = "https://github.com/rello/analytics"
 
 [[annotations]]
+path = ["img/datasources/localcsv.svg", "img/datasources/externalcsv.svg", "img/datasources/localjson.svg", "img/datasources/externaljson.svg", "img/datasources/localspreadsheet.svg", "img/datasources/regex.svg"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2027 Marcel Scherello"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/github.svg
+[[annotations]]
+path = "img/datasources/github.svg"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Simple Icons Collaborators"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
 path = "img/select.svg"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Google LLC"

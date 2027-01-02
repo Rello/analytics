@@ -8,23 +8,26 @@
 
 ?>
 
+<template id="templateVariableField">
+    <div class="analyticsVariableField">
+        <div class="analyticsFieldGroup">
+            <button type="button" class="analyticsVariableToggle" aria-expanded="false">{ }</button>
+        </div>
+        <div class="analyticsVariables" hidden>
+            <small></small>
+        </div>
+    </div>
+</template>
+
 <template id="templateReport">
     <div class="table" style="display: table; width: 100%; max-width: 500px;">
         <div style="display: table-row;">
-            <div style="display: table-cell; width: 100%;"><?php p($l->t('Name')); ?></div>
-            <input style="display: table-cell;" id="sidebarReportName" class="sidebarInput">
-            <div style="display: table-cell;">
-                <a id="sidebarReportNameHint" title="<?php p($l->t('Variables')); ?>">
-                    <div class="icon-info" style="opacity: 0.5;padding: 0 10px;"></div>
-                </a></div>
+            <label for="sidebarReportName" style="display: table-cell; width: 100%;"><?php p($l->t('Name')); ?></label>
+            <input id="sidebarReportName" class="sidebarInput">
         </div>
         <div style="display: table-row;" id="sidebarReportSubheaderRow">
-            <div style="display: table-cell; width: 100%;"><?php p($l->t('Subheader')); ?></div>
-            <input style="display: table-cell;" id="sidebarReportSubheader" class="sidebarInput">
-            <div style="display: table-cell;">
-                <a id="sidebarReportSubheaderHint" title="<?php p($l->t('Variables')); ?>">
-                    <div class="icon-info" style="opacity: 0.5;padding: 0 10px;"></div>
-                </a></div>
+            <label for="sidebarReportSubheader" style="display: table-cell; width: 100%;"><?php p($l->t('Subheader')); ?></label>
+            <input id="sidebarReportSubheader" class="sidebarInput">
         </div>
         <div style="display: table-row;" id="sidebarReportParentRow">
             <div style="display: table-cell; width: 100%;"><?php p($l->t('Report group')); ?></div>
@@ -343,27 +346,21 @@
 </template>
 
 <template id="templateDataset">
-    <div class="table" style="display: table; width: 100%; max-width: 500px;">
-        <div style="display: table-row;">
-            <label for="sidebarDatasetName" style="display: table-cell; width: 100%;"><?php p($l->t('Name')); ?></label>
-            <input style="display: table-cell;" id="sidebarDatasetName" class="sidebarInput">
-        </div>
+    <div class="datasetField">
+        <label for="sidebarDatasetName"><?php p($l->t('Name')); ?></label>
+        <input id="sidebarDatasetName" class="sidebarInput">
     </div>
-    <br>
-    <div id="datasetDimensionSectionHeader"><h3><?php p($l->t('Column headers')); ?></h3></div>
-    <div id="datasetDimensionSection" class="table" style="display: table; width: 100%; max-width: 500px;">
-        <div style="display: table-row;">
-            <label for="sidebarDatasetDimension1" style="display: table-cell; width: 100%;"><?php p($l->t('Column')); ?>&nbsp;1</label>
-            <div style="display: table-cell;"><input id="sidebarDatasetDimension1" class="sidebarInput"></div>
-        </div>
-        <div style="display: table-row;">
-            <label for="sidebarDatasetDimension2" style="display: table-cell; width: 100%;"><?php p($l->t('Column')); ?>&nbsp;2</label>
-            <div style="display: table-cell;"><input id="sidebarDatasetDimension2" class="sidebarInput"></div>
-        </div>
-        <div style="display: table-row;">
-            <label for="sidebarDatasetValue" style="display: table-cell; width: 100%;"><?php p($l->t('Value')); ?></label>
-            <div style="display: table-cell;"><input id="sidebarDatasetValue" class="sidebarInput"></div>
-        </div>
+    <h3 id="datasetDimensionSectionHeader"><?php p($l->t('Column headers')); ?></h3>
+    <div id="datasetDimensionSection" class="datasetFields">
+        <label class="datasetField" for="sidebarDatasetDimension1"><?php p($l->t('Column')); ?>&nbsp;1
+            <input id="sidebarDatasetDimension1" class="sidebarInput">
+        </label>
+        <label class="datasetField" for="sidebarDatasetDimension2"><?php p($l->t('Column')); ?>&nbsp;2
+            <input id="sidebarDatasetDimension2" class="sidebarInput">
+        </label>
+        <label class="datasetField" for="sidebarDatasetValue"><?php p($l->t('Value')); ?>
+            <input id="sidebarDatasetValue" class="sidebarInput">
+        </label>
     </div>
     <div id="flexibleDatasetSchema" hidden>
         <p class="userGuidance"><?php p($l->t('All dimension columns together identify a record. Renaming or reordering a column does not change its stable reference.')); ?></p>
@@ -372,22 +369,16 @@
             <?php p($l->t('Add nullable measure')); ?>
         </button>
     </div>
-    <br>
-    <div id="datasetStatusSection" class="table" style="display: table; width: 100%; max-width: 500px;">
-        <div style="display: table-row;">
-            <div style="display: table-cell; width: 100%;"><?php p($l->t('Reports')); ?></div>
-            <div style="display: table-cell;">
-                <div id="sidebarDatasetStatusReports" class="sidebarInput" style="border: 0px !important;"></div>
-            </div>
+    <dl id="datasetStatusSection" class="datasetFields">
+        <div>
+            <dt><?php p($l->t('Reports')); ?></dt>
+            <dd id="sidebarDatasetStatusReports"></dd>
         </div>
-        <br>
-        <div style="display: table-row;">
-            <div style="display: table-cell; width: 100%;"><?php p($l->t('Number of records')); ?></div>
-            <div style="display: table-cell;"><span id="sidebarDatasetStatusRecords"></span>
-            </div>
+        <div>
+            <dt><?php p($l->t('Number of records')); ?></dt>
+            <dd id="sidebarDatasetStatusRecords"></dd>
         </div>
-        <br>
-    </div>
+    </dl>
     <div class="sidebarHeaderClosed"><h3 id="datasetAiSectionHeaderH3"
                                          class="sidebarPointer"><?php p($l->t('Nextcloud Assistant')); ?> <span
                     class="betaFlag">Beta</span></h3></div>
@@ -396,38 +387,27 @@
 		// TRANSLATORS "Context Chat" is a product name. Do not translate
 		p($l->t('Context Chat is required')); ?>
     </div>
-    <div id="datasetAiSection" class="table" style="display: none; width: 100%; max-width: 500px;">
-        <div style="display: table-row;">
-            <div style="display: table-cell; width: 100%; vertical-align: middle;">
-                    <span>
-                        <?php p($l->t('Description')); ?>
-                    </span><br><span class="userGuidance">
-                        <?php p($l->t('Explain the data and the purpose of the data in a full sentence. This is required for the AI Assistant to understand the raw data for further processing.')); ?>
-                    </span>
-            </div>
-            <textarea rows="5" style="display: table-cell;" id="sidebarDatasetSubheader"
-                      class="sidebarInput"></textarea>
+    <div id="datasetAiSection" style="display: none;">
+        <div class="datasetField">
+            <label for="sidebarDatasetSubheader"><?php p($l->t('Description')); ?></label>
+            <span class="userGuidance" id="datasetDescriptionHint">
+                <?php p($l->t('Explain the data and the purpose of the data in a full sentence. This is required for the AI Assistant to understand the raw data for further processing.')); ?>
+            </span>
+            <textarea rows="5" id="sidebarDatasetSubheader" class="sidebarInput" aria-describedby="datasetDescriptionHint"></textarea>
         </div>
-        <div style="display: table-row;">
-            <div style="display: table-cell; "><?php
-				// TRANSLATORS "Context Chat" is a product name. Do not translate
-				p($l->t('Context Chat relevant')); ?></div>
-            <div style="display: table-cell; width: 200px;">
+        <div class="sidebarButtonRow">
+            <div>
                 <input type="checkbox" id="sidebarDatasetAiIndex" class="checkbox">
-                <label for="sidebarDatasetAiIndex"></label>
+                <label for="sidebarDatasetAiIndex"><?php
+                    // TRANSLATORS: "Context Chat" is a product name. Do not translate.
+                    p($l->t('Context Chat relevant')); ?></label>
             </div>
-        </div>
-        <div style="display: table-row;">
-            <div style="display: table-cell;"><?php p($l->t('Manual index update')); ?></div>
-            <div style="display: table-cell; width: 200px;">
-                <button id="sidebarDatasetAiUpdateButton" type="button" class="analyticsSecondary">
-					<?php p($l->t('Update')); ?>
-                </button>
-            </div>
+            <button id="sidebarDatasetAiUpdateButton" type="button" class="analyticsSecondary">
+                <?php p($l->t('Manual index update')); ?>
+            </button>
         </div>
     </div>
-    <br>
-    <div class="sidebarButtonRow" style="width:100%;">
+    <div class="sidebarButtonRow">
         <button id="sidebarDatasetDeleteButton" type="button" class="analyticsSecondary">
 			<?php p($l->t('Delete')); ?>
         </button>
@@ -446,21 +426,13 @@
             <div style="display: table-row;">
                 <label id="DataTextDimension1" for="DataDimension1"
                        style="display: table-cell; width: 100%;"><?php p($l->t('Object')); ?></label>
-                <input style="display: table-cell;" class="sidebarInput" id="DataDimension1" autocomplete="off"
+                <input class="sidebarInput" id="DataDimension1" autocomplete="off"
                        data-dropDownListIndex="0">
-                <div style="display: table-cell;">
-                    <a id="sidebarDataDimension1Hint" title="<?php p($l->t('Variables')); ?>">
-                        <div class="icon-info" style="opacity: 0.5;padding: 0 10px;"></div>
-                    </a></div>
             </div>
             <div style="display: table-row;">
                 <label id="DataTextDimension2" for="DataDimension2" style="display: table-cell; width: 120px;"><?php p($l->t('Date')); ?></label>
-                <input style="display: table-cell;" class="sidebarInput" id="DataDimension2" autocomplete="off"
+                <input class="sidebarInput" id="DataDimension2" autocomplete="off"
                        data-dropDownListIndex="1">
-                <div style="display: table-cell;">
-                    <a id="sidebarDataDimension2Hint" title="<?php p($l->t('Variables')); ?>">
-                        <div class="icon-info" style="opacity: 0.5;padding: 0 10px;"></div>
-                    </a></div>
             </div>
             <div style="display: table-row;">
                 <label id="DataTextValue" for="DataValue"
@@ -557,13 +529,9 @@
 
         </div>
         <div style="display: table-row;">
-            <div style="display: table-cell; width: 100%;"><?php p($l->t('Value')); ?></div>
-            <input style="display: table-cell;" id="thresholdValue" class="sidebarInput" autocomplete="off"
+            <label for="thresholdValue" style="display: table-cell; width: 100%;"><?php p($l->t('Value')); ?></label>
+            <input id="thresholdValue" class="sidebarInput" autocomplete="off"
                    data-dropDownListIndex="0">
-            <div style="display: table-cell;">
-                <a id="thresholdHint" title="<?php p($l->t('Variables')); ?>">
-                    <div class="icon-info" style="opacity: 0.5;padding: 0 10px;"></div>
-                </a></div>
         </div>
         <div style="display: table-row;">
             <div style="display: table-cell; width: 100%;"><?php p($l->t('Severity')); ?></div>
@@ -602,132 +570,96 @@
 </template>
 
 <template id="templateDataload">
-    <div style="display: flex;">
-        <div style="width: 25%;">
-            <div class="dataloadHeader"><?php p($l->t('Selection')); ?></div>
-            <h3 id="dataloadSourceLabel" style="padding-top: 20px;"><?php p($l->t('Data load')); ?></h3>
-            <div style="display: table-row;">
-                <div style="display: table-cell;">
-                    <div id="createDataloadButton" class="icon-add icon sidebarPointer" style="padding: 0 0px 0 44px;">
-                    </div>
-                </div>
-                <div style="display: table-cell;">
-                    <select id="datasourceSelect" class="siebarInput" aria-labelledby="dataloadSourceLabel">
-                    </select>
-                </div>
-            </div>
-            <div id="dataLoadList"></div>
-            <h3 style="padding-top: 20px;"><?php p($l->t('Data deletion')); ?></h3>
-            <div style="display: table-row;">
-                <div style="display: table-cell;">
-                    <div id="createDataDeletionButton" class="icon-add icon sidebarPointer"
-                         style="padding: 0 0px 0 44px;">
-                    </div>
-                </div>
-                <div style="display: table-cell;"><?php p($l->t('New deletion')); ?>
-                </div>
-            </div>
-            <div id="dataDeleteList"></div>
-            <br>
-            <br>
-            <a href="https://github.com/Rello/analytics/wiki/Automation-(load-&-delete)"
-               target="_blank"><?php p($l->t('More information …')); ?></a>
-        </div>
-        <div style="width: 5%;">
-            <div class="dataloadHeader icon-view-next"></div>
-        </div>
-        <div style="width: 40%;">
-            <div class="dataloadHeader"><?php p($l->t('Setting')); ?></div>
-            <div id="dataloadDetail">
-                <div id="dataloadDetailHeader" hidden>
-                    <div style="display: table-row;">
-                        <div style="display: table-cell; width: 100%"><?php p($l->t('Title')); ?></div>
-                        <input class="sidebarInput" id="dataloadName" style="display: table-cell;">
-                        <div style="display: table-cell; min-width: 20px;"></div>
-                    </div>
-                    <div style="display: table-row;">
-                        <div style="display: table-cell; width: 100%"></div>
-                        <div id="dataloadType" class="userGuidance" style="display: table-cell;"></div>
-                        <div style="display: table-cell; min-width: 20px;"></div>
-                    </div>
-                </div>
-                <br>
-                <div id="dataloadDetailItems">
-                </div>
-                <br>
-                <div id="dataloadDetailDelete" hidden>
-                    <!--                    <div style="display: table-row;"> //to be implemented later?
-                        <div style="display: table-cell; width: 100%;"><?php /*p($l->t('Aggregation')); */ ?></div>
-                        <select class="sidebarInput" id="aggregation" style="display: table-cell;">
-                            <option value="overwrite" selected><?php /*p($l->t('Overwrite')); */ ?></option>
-                            <option value="summation"><?php /*p($l->t('Summation')); */ ?></option>
-                        </select></div>
--->
-                    <div style="display: table-row;">
-                        <div style="display: table-cell; width: 100%;"><?php p($l->t('Delete data before load')); ?></div>
-                        <select class="sidebarInput" id="delete" style="display: table-cell;">
-                            <option value="false"><?php p($l->t('No')); ?></option>
-                            <option value="true"><?php p($l->t('Yes')); ?></option>
-                        </select>
-                        <div style="display: table-cell; min-width: 20px;"></div>
-                    </div>
-                </div>
-                <div id="dataloadDetailButtons" hidden class="sidebarButtonRow">
-                    <button id="dataloadDeleteButton" style="padding: 15px;" title="<?php p($l->t('Delete')); ?>"
-                            class="icon-delete analyticsSecondary"></button>
-                    <button id="dataloadCopyButton" style="padding: 15px;" title="<?php p($l->t('Copy')); ?>"
-                            class="icon-analytics-copy analyticsSecondary"></button>
-                    <button id="dataloadUpdateButton" style="padding: 15px;" title="<?php p($l->t('Update')); ?>"
-                            class="icon-checkmark analyticsPrimary"></button>
-                </div>
-            </div>
-        </div>
-        <div style="width: 5%;">
-            <div class="dataloadHeader icon-view-next"></div>
-        </div>
-        <div style="width: 24%;">
-            <div class="dataloadHeader"><?php p($l->t('Execution')); ?></div>
-            <div id="dataloadRun" hidden>
-                <button id="dataloadExecuteButton" class="analyticsPrimary"><?php p($l->t('Load now')); ?></button>
-                <input type="checkbox" id="testrunCheckbox" class="checkbox" checked><label
-                        for="testrunCheckbox"><?php p($l->t('Test run')); ?></label>
-                <br><br>
-                <span><?php // TRANSLATORS description of a textbox
-					p($l->t('Schedule in background')); ?></span>
-                <br>
-                <select id="dataloadSchedule" class="input150">
-                    <option value="" selected><?php p($l->t('Not scheduled')); ?></option>
+    <div class="dataloadHeading">
+        <h3><?php p($l->t('Data loads')); ?></h3>
+        <button type="button" class="analyticsPrimary" id="newAutomation" aria-expanded="false" aria-controls="dataloadCreate">
+            <span aria-hidden="true">+</span> <?php p($l->t('New automation')); ?>
+        </button>
+    </div>
+    <div id="dataloadCreate" class="dataloadPanel" hidden>
+        <label class="datasetField" for="datasourceSelect"><?php p($l->t('Data source')); ?>
+            <select id="datasourceSelect" class="sidebarInput"></select>
+        </label>
+        <button type="button" id="createDataloadButton" class="analyticsPrimary"><?php p($l->t('New data load')); ?></button>
+        <button type="button" id="createDataDeletionButton" class="analyticsSecondary"><?php p($l->t('New deletion')); ?></button>
+    </div>
+    <div id="dataLoadList"></div>
+    <div id="dataloadDeletions" hidden>
+        <h3><?php p($l->t('Data deletions')); ?></h3>
+        <div id="dataDeleteList"></div>
+    </div>
+    <div id="dataloadDetail" class="dataloadPanel" hidden>
+        <div class="datasetFields">
+            <label class="datasetField" for="dataloadName"><?php p($l->t('Title')); ?>
+                <input class="sidebarInput" id="dataloadName">
+            </label>
+            <label class="datasetField" for="dataloadSchedule"><?php p($l->t('Schedule in background')); ?>
+                <select id="dataloadSchedule" class="sidebarInput">
+                    <option value=""><?php p($l->t('Not scheduled')); ?></option>
                     <option value="d"><?php p($l->t('Daily')); ?></option>
                     <option value="e"><?php p($l->t('Daily - End of day')); ?></option>
                     <option value="b"><?php p($l->t('Daily - Start of day')); ?></option>
                     <option value="h"><?php p($l->t('Hourly')); ?></option>
                 </select>
-                <br><br>
-                <span><?php p($l->t('Load via OCC command:')); ?></span>
-                <br>
-                <span id="dataloadOCC"></span>
-                <br>
-                <br>
-                <a href="https://github.com/Rello/analytics/wiki/Automation-(load-&-delete)"
-                   target="_blank"><?php p($l->t('More information …')); ?></a>
-            </div>
+            </label>
+            <label id="dataloadDetailDelete" class="datasetField" for="delete"><?php p($l->t('Delete data before load')); ?>
+                <select class="sidebarInput" id="delete">
+                    <option value="false"><?php p($l->t('No')); ?></option>
+                    <option value="true"><?php p($l->t('Yes')); ?></option>
+                </select>
+            </label>
+        </div>
+        <div id="dataloadDetailItems"></div>
+        <div class="sidebarButtonRow">
+            <button type="button" id="dataloadCancelButton" class="analyticsSecondary"><?php p($l->t('Cancel')); ?></button>
+            <button type="button" id="dataloadUpdateButton" class="analyticsPrimary"><?php p($l->t('Save changes')); ?></button>
         </div>
     </div>
-
+    <a class="userGuidance" href="https://github.com/Rello/analytics/wiki/Automation-(load-&-delete)"
+       target="_blank" rel="noopener noreferrer"><?php p($l->t('More information …')); ?></a>
 </template>
 
-<template id="templateNewMenu">
-    <div id="newMenu" class="app-navigation-entry-menu">
-        <ul>
-            <li><a href="#" id="newMenuReport" data-type="report"><span
-                            class="icon-analytics-report analytics-navigation-menu-icon"></span><span><?php p($l->t('Report')); ?></span></a></li>
-            <li><a href="#" id="newMenuPanorama" data-type="panorama"><span
-                            class="icon-analytics-panorama analytics-navigation-menu-icon"></span><span><?php p($l->t('Panorama')); ?></span></a></li>
-            <li><a href="#" id="newMenuDataset" data-type="dataset"><span
-                            class="icon-analytics-dataset analytics-navigation-menu-icon"></span><span><?php p($l->t('Dataset')); ?></span></a></li>
-            <li><a href="#" id="newMenuImport"><span
-                            class="icon-analytics-import analytics-navigation-menu-icon"></span><span><?php p($l->t('Import report')); ?></span></a></li>
-        </ul>
+<template id="templateDataloadMore">
+    <details id="dataloadMore">
+        <summary><?php p($l->t('More options')); ?></summary>
+        <div class="datasetFields"></div>
+        <div><?php p($l->t('Load via OCC command:')); ?> <code id="dataloadOCC"></code></div>
+        <div class="sidebarButtonRow">
+            <button type="button" id="dataloadCopyButton" class="analyticsSecondary"><?php
+                // TRANSLATORS: Verb, duplicate the selected automation.
+                p($l->t('Copy')); ?></button>
+            <button type="button" id="dataloadDeleteButton" class="analyticsSecondary"><?php p($l->t('Remove automation')); ?></button>
+        </div>
+    </details>
+</template>
+
+<template id="templateDataloadRow">
+    <div class="dataloadItem">
+        <div class="dataloadSummary">
+            <button type="button" class="dataloadToggle" aria-expanded="false">
+                <span class="dataloadIcon" aria-hidden="true"></span>
+                <span class="dataloadIdentity">
+                    <span class="dataloadTitle"></span>
+                    <span class="dataloadSource"></span>
+                </span>
+                <span class="dataloadFrequency">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M12 6v6l4 2"/>
+                    </svg>
+                    <span class="dataloadScheduleLabel"></span>
+                </span>
+            </button>
+            <div class="dataloadActions">
+                <button type="button" class="dataloadTest"><?php p($l->t('Test run')); ?></button>
+                <button type="button" class="dataloadRun analyticsSecondary">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                        <path d="M6 5a2 2 0 0 1 3-1.7l11 7a2 2 0 0 1 0 3.4l-11 7A2 2 0 0 1 6 19Z"/>
+                    </svg>
+                    <?php p($l->t('Run now')); ?>
+                </button>
+            </div>
+        </div>
     </div>
 </template>
 

@@ -14,7 +14,6 @@ use OCP\IURLGenerator;
 /** Native configuration boundary for authenticated OCS clients. */
 class ApiConfigurationService {
 	private const REPORT_DETAILS = ['subheader', 'parent', 'link', 'dimension1', 'dimension2', 'value'];
-	private const OPTIONS = ['chartoptions', 'dataoptions', 'filteroptions', 'tableoptions'];
 
 	public function __construct(
 		private ReportService $reports,
@@ -37,14 +36,14 @@ class ApiConfigurationService {
 	public function report(int $id): array {
 		$r = $this->ownReport($id);
 		$result = $this->only($r, ['id', 'name', 'subheader', 'parent', 'type', 'dataset', 'visualization', 'chart', 'refresh', 'dimension1', 'dimension2', 'value', 'version']);
-		foreach (self::OPTIONS as $field) $result[$field] = (is_string($r[$field] ?? null) ? json_decode($r[$field]) : ($r[$field] ?? null));
+		foreach (ReportService::OPTION_FIELDS as $field) $result[$field] = (is_string($r[$field] ?? null) ? json_decode($r[$field]) : ($r[$field] ?? null));
 		$result['link'] = (object)$this->sourceDecode($r['link'] ?? '{}');
 		$result['url'] = $this->reportUrl($id);
 		return $result;
 	}
 
 	public function saveReport(array $input, ?int $id = null): array {
-		$this->fields($input, array_merge(self::REPORT_DETAILS, self::OPTIONS, ['name', 'type', 'dataset', 'visualization', 'chart', 'refresh']));
+		$this->fields($input, array_merge(self::REPORT_DETAILS, ReportService::OPTION_FIELDS, ['name', 'type', 'dataset', 'visualization', 'chart', 'refresh']));
 		if ($id === null) $this->check(array_key_exists('name', $input), 'name is required');
 		$old = $id === null ? [] : $this->ownReport($id);
 		$r = array_replace(['name' => '', 'subheader' => '', 'parent' => 0, 'type' => 2, 'dataset' => 0, 'visualization' => 'ct', 'chart' => 'column', 'refresh' => 0, 'dimension1' => 'Object', 'dimension2' => 'Date', 'value' => 'Value'], $old, $input);
@@ -59,7 +58,7 @@ class ApiConfigurationService {
 			$this->check((int)$old['type'] === $r['type'] && (int)$old['dataset'] === $r['dataset'], 'Existing reports cannot change type or dataset');
 		}
 		$options = [];
-		foreach (self::OPTIONS as $field) {
+		foreach (ReportService::OPTION_FIELDS as $field) {
 			$options[$field] = array_key_exists($field, $input) ? $this->option($input[$field], $field) : ($old[$field] ?? null);
 		}
 		$source = $this->sourceWrite($input, 'link', $old['link'] ?? '{}');
@@ -68,7 +67,7 @@ class ApiConfigurationService {
 			$fields = array_keys($input);
 			$saveDetails = !$creating && array_intersect(self::REPORT_DETAILS, $fields);
 			if ($creating) {
-				$id = $this->reports->create($r['name'], $r['subheader'], $r['parent'], $r['type'], $r['dataset'], $source, $r['visualization'], $r['chart'], $r['dimension1'], $r['dimension2'], $r['value']);
+				$id = $this->reports->create($r['name'], $r['subheader'], $r['parent'], $r['type'], $r['dataset'], $source, $r['visualization'], $r['chart'], $r['dimension1'], $r['dimension2'], $r['value'], options: $options);
 				$this->check($id > 0, 'Invalid report parent or dataset');
 			} elseif ($saveDetails) {
 				$this->check($this->reports->update($id, $r['name'], $r['subheader'], $r['parent'], $source, $r['visualization'], $r['chart'], $options['chartoptions'], $options['dataoptions'], $r['dimension1'], $r['dimension2'], $r['value']), 'Report update rejected');
@@ -76,11 +75,11 @@ class ApiConfigurationService {
 				$this->check($this->reports->rename($id, $r['name']), 'Report rename rejected');
 			}
 
-			// The details update already writes chart and data options. Creation writes neither.
-			$optionFields = $saveDetails ? ['filteroptions', 'tableoptions'] : self::OPTIONS;
+			// Creation includes all options. A details update already writes chart and data options.
+			$optionFields = $saveDetails ? ['filteroptions', 'tableoptions'] : ReportService::OPTION_FIELDS;
 			$chart = $creating || $saveDetails ? null : ($input['chart'] ?? null);
 			$visualization = $creating || $saveDetails ? null : ($input['visualization'] ?? null);
-			if ($chart !== null || $visualization !== null || array_intersect($optionFields, $fields)) {
+			if (!$creating && ($chart !== null || $visualization !== null || array_intersect($optionFields, $fields))) {
 				$this->check($this->reports->updateOptions($id, $options['chartoptions'], $options['dataoptions'], $options['filteroptions'], $options['tableoptions'], $chart, $visualization), 'Report options rejected');
 			}
 			if (array_key_exists('refresh', $input)) {

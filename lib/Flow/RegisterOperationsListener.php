@@ -31,6 +31,7 @@ class RegisterOperationsListener implements IEventListener {
 		}
 
 		$event->registerOperation($this->operation);
+		Util::addStyle('analytics', 'fields');
 		Util::addScript('analytics', 'flow');
 	}
 }

@@ -186,7 +186,7 @@ button, .button {
     transform: translateY(-50%);
 }
 
-#app-navigation .analytics-navigation-menu-icon {
+:is(#app-navigation, #analytics-content-intro) .analytics-navigation-menu-icon {
     background-color: currentColor;
     background-image: none !important;
     display: inline-block;
@@ -205,12 +205,12 @@ button, .button {
 }
 
 #app-navigation .icon-analytics-overview { --analytics-navigation-icon: url(../img/overview.svg); }
-#app-navigation .icon-analytics-star { --analytics-navigation-icon: url(../img/star.svg); }
-#app-navigation .icon-analytics-panorama { --analytics-navigation-icon: url(../img/panorama.svg); }
-#app-navigation .icon-analytics-report { --analytics-navigation-icon: url(../img/report.svg); }
-#app-navigation .icon-analytics-dataset { --analytics-navigation-icon: url(../img/dataset.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-star { --analytics-navigation-icon: url(../img/star.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-panorama { --analytics-navigation-icon: url(../img/panorama.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-report { --analytics-navigation-icon: url(../img/report.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-dataset { --analytics-navigation-icon: url(../img/dataset.svg); }
 #app-navigation .icon-analytics-settings { --analytics-navigation-icon: url(../img/settings.svg); }
-#app-navigation .icon-analytics-import { --analytics-navigation-icon: url(../img/download.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-import { --analytics-navigation-icon: url(../img/download.svg); }
 #app-navigation .icon-analytics-rename { --analytics-navigation-icon: url(../img/rename.svg); }
 #app-navigation .icon-folder { --analytics-navigation-icon: var(--icon-folder-dark); }
 #app-navigation .icon-shared { --analytics-navigation-icon: var(--icon-shared-dark); }
@@ -325,11 +325,8 @@ button, .button {
     top: 44px;
 }
 
-#app-navigation > ul > li.pinned.first-pinned {
-    margin-top: auto !important;
-}
-
 #app-navigation > ul > li.pinned {
+    margin-top: auto !important;
     order: 2;
 }
 
@@ -428,12 +425,26 @@ button, .button {
 }
 
 @media only screen and (min-width: 1024px) {
+    /* Continue the navigation tint behind the rounded content corners. */
+    #content:has(> #app-navigation:not(.analyticsFullscreen)) {
+        background-color: var(--color-main-background-blur, var(--color-main-background));
+    }
+
+    #content > #app-navigation {
+        background-color: transparent;
+    }
+
+    #app-navigation:not(.analyticsFullscreen) + #app-content {
+        border-inline-start: 1px solid var(--color-border);
+        border-start-start-radius: var(--body-container-radius);
+        border-end-start-radius: var(--body-container-radius);
+    }
+
     #menuBar.analytics-mobile-navigation-only {
         display: none !important;
     }
 }
 
-#analytics-content-into,
 #analytics-content-report,
 #analytics-content-panorama,
 #analytics-content-dataset {
@@ -442,14 +453,11 @@ button, .button {
 }
 
 #analytics-content-dataset {
-    padding: 20px 30px;
-}
-
-#analytics-content-intro {
-    padding: 30px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    padding: 16px clamp(12px, 3%, 32px);
+    background-color: var(--color-main-background);
+    box-sizing: border-box;
+    overflow: auto;
+    container-type: inline-size;
 }
 
 #app-sidebar .close {
@@ -839,11 +847,6 @@ button, .button {
     color: var(--color-main-text);
 }
 
-#tableContainer_wrapper .dt-input {
-    background-color: var(--color-main-background);
-    color: var(--color-main-text);
-}
-
 #tableContainer > thead,
 #tableContainer > tbody > tr,
 #tableContainer > tfoot {
@@ -947,14 +950,6 @@ button, .button {
     width: 200px;
 }
 
-.datasourceTextVariableCell {
-    width: 20px;
-    min-width: 20px;
-    max-width: 20px;
-    vertical-align: middle;
-}
-
-button.datasourceTextVariableEdit,
 button.jsonPickerBrowse {
     width: 20px;
     min-width: 20px;
@@ -969,74 +964,12 @@ button.jsonPickerBrowse {
     vertical-align: middle;
 }
 
-button.datasourceTextVariableEdit:hover,
-button.datasourceTextVariableEdit:focus,
-button.datasourceTextVariableEdit:active,
 button.jsonPickerBrowse:hover,
 button.jsonPickerBrowse:focus,
 button.jsonPickerBrowse:active {
     border: 0;
     background-color: transparent;
     box-shadow: none;
-}
-
-input.sidebarInput,
-select.sidebarInput,
-textarea.sidebarInput,
-input.menueInput,
-select.menueInput,
-textarea.menueInput,
-input.optionsInput,
-select.optionsInput,
-textarea.optionsInput,
-input.optionsInputValue,
-input.navigationRenameInput {
-    border: none !important;
-    border-bottom: 1px solid var(--color-border-dark) !important;
-    border-radius: 0;
-    background-color: transparent;
-    padding: 4px 0;
-    transition: border-color .2s;
-    appearance: none;
-    box-shadow: none;
-}
-
-input.sidebarInput:focus,
-select.sidebarInput:focus,
-textarea.sidebarInput:focus,
-input.menueInput:focus,
-select.menueInput:focus,
-textarea.menueInput:focus,
-input.optionsInput:focus,
-select.optionsInput:focus,
-textarea.optionsInput:focus,
-input.optionsInputValue:focus,
-input.navigationRenameInput:focus {
-    outline: none;
-    border-bottom: 2px solid var(--color-primary-element) !important;
-}
-
-.dt-input {
-    /* datatable input fields */
-    border: 1px solid var(--color-border-dark) !important;
-    border-radius: var(--border-radius-large);
-}
-
-input.sidebarInput:hover,
-select.sidebarInput:hover,
-textarea.sidebarInput:hover,
-input.menueInput:hover,
-select.menueInput:hover,
-textarea.menueInput:hover,
-input.optionsInput:hover,
-select.optionsInput:hover,
-textarea.optionsInput:hover,
-input.navigationRenameInput:hover {
-    border-bottom-color: var(--color-primary-element) !important;
-}
-
-.dt-input:hover {
-    border-color: var(--color-primary-element) !important;
 }
 
 .sidebarHeaderClosed {
@@ -1438,47 +1371,15 @@ button.analytics-options {
     display: none;
 }
 
-.infoBox {
-    background-color: var(--color-main-background);
-    padding: 5px;
-    box-shadow: 2px 2px 5px var(--color-background-darker);
-    width: 170px;
-    margin: 0 auto;
+.analyticsDialogContent {
+    padding: 24px 32px;
+    min-height: 0;
+    overflow: auto;
 }
 
-.infoBox:hover {
-    background: var(--color-background-hover);
-    cursor: pointer;
-}
-
-.infoBox > img {
-    filter: var(--background-invert-if-dark);
-    height: 80px;
-    margin: 0 auto;
-    display: block;
-    cursor: pointer;
-}
-
-.infoBox > .infoBoxHeader {
-    vertical-align: middle;
-    width: 100%;
-    margin-top: 10px;
+.analyticsDialogContent > .get-metadata {
     text-align: center;
-    font-weight: bold;
-    color: var(--color-main-text);
-    cursor: pointer;
-}
-
-.infoBox > .infoBoxText {
-    width: 100%;
-    color: var(--color-text-maxcontrast);
-    font-style: italic;
-    text-align: center;
-    cursor: pointer;
-}
-
-#analyticsDialogContent {
-    padding: 10px;
+    padding-top: 100px;
 }
 
 .analyticsDialog .userGuidance {
@@ -1497,15 +1398,29 @@ button.analytics-options {
     display: flex;
     font-size: 26px;
     font-weight: bold;
-    margin-bottom: 10px;
+    align-items: center;
+    gap: 10px;
     line-height: 34px;
 }
 
+.analyticsDialogTitle {
+    overflow-wrap: anywhere;
+}
+
 .analyticsDialogGuidance {
-    margin-bottom: 16px;
+    margin-top: 10px;
+    max-height: 30vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+.analyticsDialog .analyticsDialogGuidance[hidden],
+.analyticsDialogButtonrow > .button[hidden] {
+    display: none !important;
 }
 
 .analyticsDialogHeaderIcon {
+    flex-shrink: 0;
     background-image: url(../img/app-color.svg);
     filter: var(--background-invert-if-dark);
     background-size: 30px 30px;
@@ -1550,7 +1465,9 @@ button.analytics-options:focus-visible {
 .analyticsDialog {
     background: var(--color-main-background);
     color: var(--color-main-text);
-    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
     z-index: 10000;
     font-size: 100%;
     box-sizing: border-box;
@@ -1560,7 +1477,7 @@ button.analytics-options:focus-visible {
     transform: translate(-50%, -50%);
     max-height: calc(100% - 20px);
     max-width: calc(100% - 20px);
-    overflow: auto;
+    overflow: hidden;
     position: fixed;
     border-radius: var(--analytics-surface-radius);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
@@ -1575,11 +1492,6 @@ button.analytics-options:focus-visible {
     width: min(1080px, calc(100% - 32px));
     height: min(820px, calc(100% - 32px));
     max-height: min(820px, calc(100% - 32px));
-    padding: 0;
-    overflow: hidden;
-    border-radius: var(--analytics-surface-radius);
-    display: flex;
-    flex-direction: column;
 }
 
 .analyticsDialog--enhanced.analyticsDialog--compact {
@@ -1588,9 +1500,10 @@ button.analytics-options:focus-visible {
     max-height: calc(100% - 32px);
 }
 
-.analyticsDialog--enhanced.analyticsDialog--compact #analyticsDialogContent {
+.analyticsDialog--enhanced.analyticsDialog--compact .analyticsDialogContent {
     width: 100%;
     flex: 0 1 auto;
+    flex-direction: column;
 }
 
 .analyticsDialog--enhanced.analyticsDialog--compact .analyticsEnhancedDialogLayout {
@@ -1603,12 +1516,12 @@ button.analytics-options:focus-visible {
     overflow: visible;
 }
 
-.analyticsDialog--enhanced .analyticsDialogHeaderWrap {
+.analyticsDialog > .analyticsDialogHeaderWrap {
     padding: 28px 72px 20px 32px;
     border-bottom: 1px solid var(--color-border);
 }
 
-.analyticsDialog--enhanced #analyticsDialogContent {
+.analyticsDialog--enhanced .analyticsDialogContent {
     padding: 0;
     flex: 1 1 auto;
     min-height: 0;
@@ -1636,8 +1549,9 @@ button.analytics-options:focus-visible {
     padding-top: 10px;
 }
 
-.analyticsDialog--enhanced > .analyticsDialogButtonrow {
+.analyticsDialog > .analyticsDialogButtonrow {
     align-items: center;
+    flex-shrink: 0;
     flex-wrap: wrap;
     row-gap: 8px;
     padding: 20px 24px;
@@ -1645,13 +1559,41 @@ button.analytics-options:focus-visible {
     background: var(--color-main-background);
 }
 
-.analyticsDialog--enhanced > .analyticsDialogButtonrow > .button {
+.analyticsDialog > .analyticsDialogButtonrow > .button {
     flex: 0 0 auto;
-    white-space: nowrap;
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .analyticsDialogButtonLeading {
-    margin-right: auto;
+    margin-inline-end: auto;
+}
+
+@media (max-width: 700px), (max-height: 520px) {
+    .analyticsDialog > .analyticsDialogHeaderWrap {
+        padding: 12px 56px 12px 16px;
+    }
+
+    .analyticsDialog > .analyticsDialogClose {
+        top: 4px;
+        right: 4px;
+    }
+
+    .analyticsDialog > .analyticsDialogButtonrow {
+        padding: 10px;
+        gap: 4px;
+    }
+
+    .analyticsDialog > .analyticsDialogButtonrow > .button {
+        min-width: 0;
+        padding-inline: 10px;
+    }
+
+    .analyticsDialogContent {
+        padding: 16px;
+    }
 }
 
 .analyticsEnhancedDialogLayout {
@@ -3414,18 +3356,47 @@ div[id^="analytics-content"] .button:not(.analyticsPrimary):hover,
     }
 }
 
-/* === Datsets === */
+/* === Datasets === */
+.datasetHeading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 12px;
+    font-size: 20px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.datasetHeading .icon-analytics-dataset {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--color-primary-element-light);
+    display: grid;
+    place-items: center;
+}
+
+.datasetHeading .icon-analytics-dataset::before {
+    content: "";
+    width: 22px;
+    height: 22px;
+    background: var(--color-primary-element-light-text);
+    mask: url(../img/dataset.svg) center / contain no-repeat;
+}
+
 .datasetTabHeaders {
     display: flex;
     width: 100%;
     list-style: none;
     background-color: var(--color-main-background);
-    margin-bottom: 16px;
+    border-bottom: 1px solid var(--color-border);
 }
 
 .datasetTabContainer {
     background-color: var(--color-main-background);
-    padding-top: 16px;
+    padding-block: 20px;
+    overflow-wrap: anywhere;
 }
 
 .tabHeader {
@@ -3471,25 +3442,432 @@ div[id^="analytics-content"] .button:not(.analyticsPrimary):hover,
 }
 
 .datasetTabContainer .tab {
-    padding: 0 15px 15px;
+    max-width: 720px;
+    margin-inline: auto;
 }
 
-.dataloadHeader {
-    text-align: center;
-    margin-top: 15px;
-    min-height: 26px;
-    border-bottom: 1px solid var(--color-border-dark);
-    border-top: 1px solid var(--color-border-dark);
+.datasetTabContainer :is(.tabContainerDataload, .tabContainerDataset:has(#flexibleDatasetSchema:not([hidden]))) {
+    max-width: 1040px;
 }
 
-.dataloadItem > a {
-    background-position: 14px center;
-    line-height: 44px;
-    padding: 0 12px 0 44px;
+.datasetTabContainer .sidebarButtonRow {
+    flex-wrap: wrap;
+    margin-top: 12px;
 }
 
-#dataloadDetail, #dataloadRun {
-    padding-top: 30px;
+.datasetTabContainer :is(.sidebarHeaderClosed, .sidebarHeaderOpened) {
+    padding-block: 12px;
+    border-top: 1px solid var(--color-border);
+}
+
+.datasetTabContainer h3 {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0;
+}
+
+#datasetDimensionSectionHeader, #dataloadDeletions h3 {
+    margin: 20px 0 10px;
+}
+
+#datasetStatusSection {
+    margin: 20px 0;
+}
+
+#content #datasetStatusSection > div {
+    display: block;
+    min-width: 0;
+    padding: 12px 16px;
+    background: var(--color-background-hover);
+    border-radius: 12px;
+}
+
+#datasetStatusSection dt {
+    color: var(--color-text-maxcontrast);
+}
+
+#content #datasetStatusSection :is(dt, dd) {
+    display: block;
+    float: none;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    text-align: start;
+    line-height: 1.4;
+}
+
+#content #datasetStatusSection dd {
+    margin-top: 4px;
+}
+
+#sidebarDatasetStatusReports ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#sidebarDatasetStatusReports li {
+    padding-block: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#sidebarDatasetStatusReports li + li {
+    border-top: 1px solid var(--color-border);
+}
+
+#sidebarDatasetStatusReports li::before {
+    content: "";
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    margin-inline-end: 8px;
+    vertical-align: middle;
+    background-color: var(--color-primary-element);
+    mask: url(../img/report.svg) center / contain no-repeat;
+}
+
+#content #sidebarDatasetStatusRecords {
+    font-size: 22px;
+    font-weight: 700;
+}
+
+/* The shared section toggle opens its next sibling with display: table. */
+.sidebarHeaderOpened + #datasetAiSection {
+    display: block !important;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+#datasetDescriptionHint {
+    text-align: start;
+}
+
+#sidebarDatasetSubheader {
+    resize: vertical;
+}
+
+#datasetAiSection .sidebarButtonRow {
+    align-items: center;
+    justify-content: space-between;
+}
+
+#datasetDimensionSection > :last-child,
+.datasetTabContainer #dataManualSection .table > div:has(> #DataValue) {
+    grid-column: 1 / -1;
+}
+
+/* The report sidebar uses the same Data template with its own narrow layout. */
+.datasetTabContainer .tabContainerData > :first-child {
+    border-top: 0;
+}
+
+.datasetTabContainer .tabContainerData > div,
+.datasetTabContainer #dataManualSection .table {
+    max-width: 100% !important;
+}
+
+.datasetTabContainer #dataManualSection .table {
+    display: grid !important;
+}
+
+.datasetTabContainer #dataManualSection .table,
+.datasetFields,
+.dataloadPanel #dataSourceOptions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.datasetTabContainer #dataManualSection .table > div,
+.dataloadPanel #dataSourceOptions div:has(> label) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    align-items: center;
+}
+
+.datasetTabContainer #dataManualSection .table > div > :first-child,
+.dataloadPanel #dataSourceOptions label {
+    grid-column: 1 / -1;
+    width: auto !important;
+}
+
+.datasetTabContainer #dataManualSection p {
+    margin-bottom: 12px;
+}
+
+/* Only the report sidebar can prefill manual entries from report rows. */
+.datasetTabContainer #dataManualSection:has(#DataValue) > .userGuidance,
+.datasetTabContainer #dataManualSection > br {
+    display: none;
+}
+
+.dataloadPanel #dataSourceOptions div:empty {
+    display: none !important;
+}
+
+.datasetTabContainer #dataManualSection .sidebarButtonRow {
+    margin-bottom: 16px;
+}
+
+.datasetTabContainer :is(.sidebarInput, #importDataClipboardText) {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.datasetField {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.dataloadHeading, #dataloadCreate {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.dataloadHeading {
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+#dataloadCreate {
+    align-items: end;
+}
+
+#dataloadCreate .datasetField {
+    flex: 1 1 240px;
+}
+
+.dataloadItem + .dataloadItem {
+    border-top: 1px solid var(--color-border);
+}
+
+.dataloadSummary {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) 23% auto 34px;
+    column-gap: 10px;
+    align-items: center;
+    padding-block: 12px;
+}
+
+.dataloadSummary button {
+    margin: 0;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* The disclosure spans the row. Its actions occupy the gap before the chevron. */
+.dataloadSummary .dataloadToggle {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    text-align: start;
+    min-height: 48px;
+    padding: 0;
+    border-radius: 10px;
+}
+
+.dataloadSummary :is(.dataloadToggle, .dataloadTest) {
+    border: 0;
+    background: transparent;
+    color: var(--color-main-text);
+}
+
+.dataloadSummary :is(.dataloadToggle, .dataloadTest):hover {
+    background-color: var(--color-background-hover);
+}
+
+.dataloadToggle::after {
+    content: "";
+    grid-column: -2;
+    justify-self: center;
+    width: 20px;
+    height: 20px;
+    background: currentColor;
+    mask: url(../img/arrowDown.svg) center / contain no-repeat;
+}
+
+.dataloadToggle[aria-expanded=true]::after {
+    transform: rotate(180deg);
+}
+
+.dataloadIcon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    color: var(--color-primary-element-light-text);
+    background-color: var(--color-primary-element-light);
+}
+
+.dataloadIcon.icon-delete {
+    background-color: var(--color-error-element-light);
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.dataloadTitle, .dataloadSource {
+    display: block;
+}
+
+.dataloadIdentity .dataloadTitle {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.dataloadSource, .dataloadFrequency {
+    color: var(--color-text-maxcontrast);
+    font-size: 13px;
+    font-weight: normal;
+}
+
+.dataloadFrequency {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dataloadSummary svg {
+    flex: none;
+}
+
+.dataloadActions {
+    grid-column: 4;
+    grid-row: 1;
+    z-index: 1;
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+
+.dataloadActions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 13px;
+    min-height: 34px;
+    border: 0;
+    border-radius: 22px;
+    font-size: 13px;
+    font-weight: 600 !important;
+}
+
+.dataloadActions .dataloadRun {
+    background-color: var(--color-background-hover) !important;
+    color: var(--color-main-text);
+}
+
+.dataloadActions .dataloadRun:is(:hover, :focus-visible) {
+    background-color: var(--color-primary-element-light) !important;
+}
+
+@media (pointer: coarse) {
+    .dataloadActions button {
+        min-height: 44px;
+    }
+}
+
+.tabContainerDataload > a {
+    display: inline-block;
+    margin-top: 20px;
+}
+
+.dataloadPanel {
+    margin-block: 4px 14px;
+    padding: 16px;
+    border-radius: 12px;
+    background: var(--color-background-hover);
+}
+
+@container (width > 650px) {
+    .dataloadPanel > .datasetFields {
+        grid-template-columns: repeat(auto-fit, minmax(30%, 1fr));
+        align-items: end;
+    }
+}
+
+.dataloadPanel #dataSourceOptions > div:first-of-type:has(> input:not([type])),
+.dataloadPanel #dataSourceOptions :is(details, h4, div:has(> textarea, > .analyticsVariableField, > [data-type="filePicker"], > [data-type="columnPicker"])) {
+    grid-column: 1 / -1;
+}
+
+.dataloadPanel #dataSourceOptions div:has(> label) {
+    align-content: end;
+}
+
+.dataloadPanel :is(#dataloadDetailItems, #flexibleDataloadMapping) {
+    margin-top: 12px;
+}
+
+.dataloadPanel #dataloadMore .datasetFields:not(:empty) {
+    margin-bottom: 12px;
+}
+
+.dataloadPanel summary {
+    cursor: pointer;
+    padding-block: 8px;
+    font-weight: 600;
+}
+
+@media only screen and (max-width: 1023px) {
+    .datasetHeading {
+        padding-inline-start: 44px;
+    }
+}
+
+@container (max-width: 650px) {
+    .datasetTabContainer :is(.flexibleColumnRow, .flexibleMappingRow),
+    .datasetTabContainer #dataManualSection .table,
+    .datasetFields,
+    .dataloadPanel #dataSourceOptions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+}
+
+@container (max-width: 570px) {
+    .dataloadSummary {
+        grid-template-columns: 38px minmax(0, 1fr) auto 34px;
+    }
+
+    .dataloadIcon, .dataloadToggle::after {
+        grid-row: 1 / 3;
+    }
+
+    .dataloadFrequency {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    .dataloadActions {
+        grid-column: 3;
+    }
+}
+
+@container (max-width: 450px) {
+    .dataloadSummary {
+        grid-template-columns: 38px minmax(0, 1fr) 34px;
+        row-gap: 6px;
+    }
+
+    .dataloadActions {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        flex-wrap: wrap;
+        justify-content: end;
+    }
 }
 
 @keyframes analyticsDialogEnter {
@@ -3510,12 +3888,6 @@ div[id^="analytics-content"] .button:not(.analyticsPrimary):hover,
     to {
         opacity: 1;
     }
-}
-
-#app-navigation #newMenu {
-    top: auto;
-    bottom: 44px;
-    left: 0;
 }
 
 .popovermenu {
@@ -3598,11 +3970,6 @@ div[id^="analytics-content"] .button:not(.analyticsPrimary):hover,
     position: absolute;
     left: 0;
     top: 100%;
-}
-
-.flexibleRecordRow .icon-info {
-    opacity: 0.5;
-    padding: 0 10px;
 }
 
 .flexibleColumnRow .sidebarInput,
@@ -4047,7 +4414,6 @@ div[id^="analytics-content"] .button:not(.analyticsPrimary):hover,
     font-size: 13px;
 }
 .panoramaQuickFilters .panoramaQuickFilterField {
-    position: relative;
     flex: 0 0 auto;
     min-width: 0;
     flex-direction: row;
@@ -4061,30 +4427,7 @@ div[id^="analytics-content"] .button:not(.analyticsPrimary):hover,
     width: auto;
     min-width: 70px;
     max-width: 160px;
-    height: 22px;
-    min-height: 22px;
-    padding: 0 28px 0 6px;
     margin: 0;
-    border: 1px solid var(--color-border-dark);
-    border-radius: 4px;
-    background-color: var(--color-main-background);
-    background-image: none;
-    color: var(--color-main-text);
-    appearance: none;
-    line-height: 18px;
-    font-size: 13px;
-}
-.panoramaQuickFilters .panoramaQuickFilterField::after {
-    content: '';
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 16px;
-    height: 16px;
-    background-color: var(--color-main-text);
-    mask: url('../img/arrowDown.svg') center / contain no-repeat;
-    pointer-events: none;
 }
 .panoramaQuickFilters button {
     flex: 0 0 auto;

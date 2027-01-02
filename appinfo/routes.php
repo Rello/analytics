@@ -19,6 +19,9 @@ return [
 		['name' => 'page#indexPublicMin', 'url' => '/pm/{token}', 'verb' => 'GET'],
 		['name' => 'page#authenticatePassword', 'url' => '/p/{token}', 'verb' => 'POST'],
 
+		['name' => 'recent#index', 'url' => '/recent', 'verb' => 'GET'],
+		['name' => 'recent#record', 'url' => '/recent', 'verb' => 'POST'],
+
 		['name' => 'adminSettings#index', 'url' => '/admin/datasources', 'verb' => 'GET'],
 		['name' => 'adminSettings#update', 'url' => '/admin/datasources', 'verb' => 'PUT'],
 		['name' => 'adminUsage#index', 'url' => '/admin/usage', 'verb' => 'GET'],

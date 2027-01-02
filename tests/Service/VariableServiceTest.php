@@ -35,8 +35,40 @@ class VariableServiceTest extends TestCase
             new NullLogger(),
             $datasetMapper,
             $dateFormatter,
-            $clock
+            $clock, $this->createMock(\OCA\Analytics\Db\FlexibleStorageMapper::class)
         );
+    }
+
+    public function testRelativeFiltersUseColumnTypesAndKeepExplicitFormats(): void
+    {
+        $metadata = [
+            'columns' => [['ref' => 'c_1', 'type' => 'date'], ['ref' => 'c_2', 'type' => 'datetime']],
+            'filteroptions' => json_encode(['filter' => [
+                'c_1' => ['option' => 'LT', 'value' => '%today%'],
+                ['dimension' => 'c_2', 'option' => 'GT', 'value' => '%last month%'],
+                ['dimension' => 'c_2', 'option' => 'GT', 'value' => '%current quarter%'],
+                ['dimension' => 'c_1', 'option' => 'GT', 'value' => '%last quarter%'],
+                ['dimension' => 'c_1', 'option' => 'GT', 'value' => '%today%(Ymd)'],
+                ['dimension' => 'c_1', 'option' => 'BETWEEN', 'value' => ['2026-03-01', '2026-03-15']],
+            ]]),
+        ];
+        $result = $this->service->replaceFilterVariables($metadata);
+        $filters = json_decode($result['filteroptions'], true)['filter'];
+        $this->assertSame(['option' => 'LT', 'value' => '2026-05-28'], $filters['c_1']);
+        $this->assertSame(date(DATE_ATOM, strtotime('2026-04-01')), $filters[0]['value']);
+        $this->assertSame('BETWEEN', $filters[1]['option']);
+        $this->assertSame([date(DATE_ATOM, strtotime('2026-04-01')), date(DATE_ATOM, strtotime('2026-06-30 23:59:59'))], $filters[1]['value']);
+        $this->assertSame(['2026-01-01', '2026-03-31'], $filters[2]['value']);
+        $this->assertSame('20260528', $filters[3]['value']);
+        $this->assertSame(['2026-03-01', '2026-03-15'], $filters[4]['value']);
+    }
+
+    public function testOnlyDatasetBackedTitlesResolveDatasetVariables(): void
+    {
+        $live = ['dataset' => 0, 'name' => '%owner% %lastUpdateDate%'];
+        $this->assertSame($live, $this->service->replaceTextVariables($live));
+        $item = ['id' => 3, 'item_type' => 'dataset', 'name' => '%owner% %lastUpdateDate%'];
+        $this->assertSame('owner 2022-01-01', $this->service->replaceTextVariables($item)['name']);
     }
 
     public function testOversizedQuarterOffsetsAreRejected(): void

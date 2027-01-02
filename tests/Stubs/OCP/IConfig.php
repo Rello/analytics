@@ -8,4 +8,6 @@ namespace OCP;
 
 interface IConfig {
 	public function getAppValue($appName, $key, $default = '');
+	public function getUserValue($userId, $appName, $key, $default = '');
+	public function setUserValue($userId, $appName, $key, $value, $preCondition = null);
 }

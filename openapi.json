@@ -3768,6 +3768,13 @@
           "reportTemplates": {
             "type": "object",
             "additionalProperties": {}
+          },
+          "icons": {
+            "type": "object",
+            "description": "Root-relative icon URLs keyed by enabled data source ID.",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         },
         "required": [

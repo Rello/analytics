@@ -9,14 +9,18 @@
 use OCP\Util;
 
 Util::addStyle('analytics', 'style');
+Util::addStyle('analytics', 'datasourceIcons');
 Util::addStyle('analytics', 'sharetabview');
 Util::addStyle('analytics', '3rdParty/datatables.min');
+Util::addStyle('analytics', 'fields');
 Util::addStyle('files_sharing', 'icons');
 Util::addStyle('analytics', 'dashboard');
+Util::addStyle('analytics', 'overview');
 Util::addStyle('analytics', 'wizard');
 Util::addStyle('analytics', 'print');
 Util::addStyle('analytics', 'splash');
 Util::addScript('analytics', 'app');
+Util::addScript('analytics', 'datasourceIcons');
 Util::addScript('analytics', 'jsonPicker');
 Util::addScript('analytics', 'flexible');
 Util::addScript('analytics', 'chartOptions');
@@ -24,9 +28,11 @@ Util::addScript('analytics', '3rdParty/moment.min');
 Util::addScript('analytics', 'visualization');
 Util::addScript('analytics', 'sidebar');
 Util::addScript('analytics', 'navigation');
+Util::addScript('analytics', 'overview');
 Util::addScript('analytics', 'filter');
 Util::addScript('analytics', 'tableOptions');
 Util::addScript('analytics', 'report');
+Util::addScript('analytics', 'reportWizard');
 Util::addScript('analytics', '3rdParty/jspdf.umd.min');
 Util::addScript('analytics', '3rdParty/html2canvas.min');
 Util::addScript('analytics', 'panorama');
@@ -45,12 +51,12 @@ Util::addScript('analytics', 'userGuidance');
 Util::addScript('analytics', 'splash');
 ?>
 
-<div id="app-navigation">
+<div id="app-navigation" class="analyticsFields">
     <?php print_unescaped($this->inc('part.navigation')); ?>
     <?php print_unescaped($this->inc('part.settings')); ?>
 </div>
 
-<div id="app-content">
+<div id="app-content" class="analyticsFields">
     <div id="analytics-content-loading" style="width:100%; padding: 100px 5%;" hidden>
         <div style="text-align:center; padding-top:100px" class="get-metadata icon-loading"></div>
     </div>
@@ -75,6 +81,7 @@ Util::addScript('analytics', 'splash');
     </div>
 </div>
 <?php print_unescaped($this->inc('partials/splash')); ?>
+<?php print_unescaped($this->inc('partials/dialog')); ?>
 <?php print_unescaped($this->inc('part.sidebar')); ?>
 <div>
     <?php print_unescaped($this->inc('part.templates')); ?>

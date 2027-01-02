@@ -42,20 +42,8 @@ if (!OCA.Analytics) {
 }
 
 // minimal namespace state required by visualization.js when it runs outside the main app
-OCA.Analytics.chartObject = OCA.Analytics.chartObject || null;
 OCA.Analytics.tableObject = OCA.Analytics.tableObject || {};
 OCA.Analytics.unsavedChanges = OCA.Analytics.unsavedChanges || null;
-OCA.Analytics.chartTypeMapping = OCA.Analytics.chartTypeMapping || {
-    'datetime': 'line',
-    'column': 'bar',
-    'columnSt': 'bar', // map stacked type also to base type; needed in filter
-    'columnSt100': 'bar', // map stacked type also to base type; needed in filter
-    'area': 'line',
-    'line': 'line',
-    'doughnut': 'doughnut',
-    'funnel': 'funnel'
-};
-
 /**
  * @namespace OCA.Analytics.Reference
  */
@@ -173,7 +161,7 @@ OCA.Analytics.Reference = {
             'analytics-report-' + richObject.id
         );
 
-        data = OCA.Analytics.Reference.processReceivedData(data);
+        data = OCA.Analytics.Visualization.prepareReportData(data);
         if (data.options && data.options.name) {
             headerLink.textContent = data.options.name;
         }
@@ -189,7 +177,6 @@ OCA.Analytics.Reference = {
             return;
         }
 
-        data.data = OCA.Analytics.Visualization.formatDates(data.data);
         await OCA.Analytics.Reference.renderVisualization(el, body, data, false, undefined, richObject.render_mode);
     },
 
@@ -289,14 +276,13 @@ OCA.Analytics.Reference = {
                 OC.generateUrl('apps/analytics/data/pa/' + reportId, true),
                 'analytics-report-' + reportId
             );
-            data = OCA.Analytics.Reference.processReceivedData(data);
+            data = OCA.Analytics.Visualization.prepareReportData(data);
             title.textContent = (data.options && data.options.name) || '';
 
             if (data.status === 'nodata' || !Array.isArray(data.data) || data.data.length === 0) {
                 content.replaceChildren(OCA.Analytics.Reference.buildMessage(t('analytics', 'No data found')));
                 return;
             }
-            data.data = OCA.Analytics.Visualization.formatDates(data.data);
 
             const legend = item?.options?.legend;
             await OCA.Analytics.Reference.renderVisualization(el, content, data, true, legend);
@@ -368,9 +354,8 @@ OCA.Analytics.Reference = {
             registryEntry.canvases.push(canvas);
         }
 
-        const chartOptions = compact
-            ? OCA.Analytics.Reference.getCompactChartOptions(legend)
-            : OCA.Analytics.Reference.getDefaultChartOptions();
+        const chartOptions = OCA.Analytics.Visualization.defaultChartOptions({compact, legend: compact ? legend : true});
+        if (!compact) chartOptions.scales.x.time.parser = 'YYYY-MM-DD HH:mm';
         OCA.Analytics.Visualization.buildChart(canvas.getContext('2d'), data, chartOptions);
     },
 
@@ -589,178 +574,6 @@ OCA.Analytics.Reference = {
         }
     },
 
-    processReceivedData: function (data) {
-        data.options.chartoptions = OCA.Analytics.ChartOptions.parseAndNormalize(data.options.chartoptions);
-
-        const parsedDataOptions = OCA.Analytics.ChartOptions.safeParse(data.options.dataoptions, []);
-        data.options.dataoptions = Array.isArray(parsedDataOptions) ? parsedDataOptions : [];
-
-        const parsedFilterOptions = OCA.Analytics.ChartOptions.safeParse(data.options.filteroptions, {});
-        data.options.filteroptions = (
-            parsedFilterOptions !== null
-            && typeof parsedFilterOptions === 'object'
-            && !Array.isArray(parsedFilterOptions)
-        ) ? parsedFilterOptions : {};
-
-        const parsedTableOptions = OCA.Analytics.ChartOptions.safeParse(data.options.tableoptions, {});
-        data.options.tableoptions = (parsedTableOptions !== null && typeof parsedTableOptions === 'object') ? parsedTableOptions : {};
-
-        // if the user uses a special time parser (e.g. DD.MM), the data needs to be sorted differently
-        data = OCA.Analytics.Visualization.sortDates(data);
-        data = OCA.Analytics.Visualization.applyTimeAggregation(data);
-        data = OCA.Analytics.Visualization.applyTopN(data);
-
-        return data;
-    },
-
-    // *************
-    // *** chart options
-    // *************
-
-    // full view: axes, grid and stored report options apply (same as the public report page)
-    getDefaultChartOptions: function () {
-        return {
-            maintainAspectRatio: false,
-            responsive: true,
-            scales: {
-                'primary': {
-                    type: 'linear',
-                    stacked: false,
-                    position: 'left',
-                    display: true,
-                    grid: {
-                        display: true,
-                    },
-                    ticks: {
-                        callback: function (value) {
-                            return value.toLocaleString();
-                        },
-                    },
-                },
-                'secondary': {
-                    type: 'linear',
-                    stacked: false,
-                    position: 'right',
-                    display: false,
-                    grid: {
-                        display: false,
-                    },
-                    ticks: {
-                        callback: function (value) {
-                            return value.toLocaleString();
-                        },
-                    },
-                },
-                'x': {
-                    type: 'category',
-                    time: {
-                        parser: 'YYYY-MM-DD HH:mm',
-                        tooltipFormat: 'LL',
-                    },
-                    distribution: 'linear',
-                    grid: {
-                        display: false
-                    },
-                    display: true,
-                },
-            },
-            animation: {
-                duration: 0 // general animation time
-            },
-            interaction: {
-                mode: 'x',
-                intersect: false,
-            },
-            plugins: {
-                tooltip: OCA.Analytics.Visualization.getSharedTooltipOptions(),
-                datalabels: {
-                    display: false,
-                    formatter: (value, ctx) => {
-                        let sum = 0;
-                        let dataArr = ctx.chart.data.datasets[0].data;
-                        dataArr.map(data => {
-                            sum += data;
-                        });
-                        value = (value * 100 / sum).toFixed(0);
-                        if (value > 5) {
-                            return value + "%";
-                        } else {
-                            return '';
-                        }
-                    },
-                },
-            },
-        };
-    },
-
-    // panorama cells: compact like the panorama page (no grid lines, optional legend)
-    getCompactChartOptions: function (legend) {
-        const options = {
-            devicePixelRatio: 2,
-            maintainAspectRatio: false,
-            responsive: true,
-            scales: {
-                'primary': {
-                    stacked: false,
-                    position: 'left',
-                    display: true,
-                    grid: {
-                        display: false,
-                    },
-                },
-                'secondary': {
-                    stacked: false,
-                    position: 'right',
-                    display: false,
-                    grid: {
-                        display: false,
-                    },
-                },
-                'x': {
-                    type: 'category',
-                    distribution: 'linear',
-                    grid: {
-                        display: false
-                    },
-                    display: true,
-                },
-            },
-            animation: {
-                duration: 0 // general animation time
-            },
-            interaction: {
-                mode: 'x',
-                intersect: false,
-            },
-            plugins: {
-                legend: {
-                    display: true,
-                },
-                tooltip: OCA.Analytics.Visualization.getSharedTooltipOptions(),
-                datalabels: {
-                    display: false,
-                    formatter: (value, ctx) => {
-                        let sum = 0;
-                        let dataArr = ctx.chart.data.datasets[0].data;
-                        dataArr.map(data => {
-                            sum += data;
-                        });
-                        value = (value * 100 / sum).toFixed(0);
-                        if (value > 5) {
-                            return value + "%";
-                        } else {
-                            return '';
-                        }
-                    },
-                }
-            },
-        };
-        if (legend !== undefined) {
-            options.plugins.legend.display = legend;
-        }
-        return options;
-    },
-
     // *************
     // *** lazy asset loading
     // *************
@@ -780,7 +593,6 @@ OCA.Analytics.Reference = {
                 // which are not loaded in the reference context
                 OCA.Analytics.Filter = OCA.Analytics.Filter || {};
                 OCA.Analytics.Filter.toggleSaveButtonDisplay = OCA.Analytics.Filter.toggleSaveButtonDisplay || function () {};
-                OCA.Analytics.Filter.syncChartLegendSelections = OCA.Analytics.Filter.syncChartLegendSelections || function () {};
                 OCA.Analytics.Report = OCA.Analytics.Report || {};
                 OCA.Analytics.Report.hideReportMenu = OCA.Analytics.Report.hideReportMenu || function () {};
             });

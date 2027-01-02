@@ -9,6 +9,7 @@
 ?>
 <div id="analytics-content-dataset" hidden>
 
+    <h2 class="datasetHeading"><span class="icon-analytics-dataset" aria-hidden="true"></span><span id="datasetTitle"></span></h2>
     <ul class="datasetTabHeaders">
     </ul>
     <div class="datasetTabContainer">

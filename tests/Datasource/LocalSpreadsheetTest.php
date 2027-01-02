@@ -42,6 +42,14 @@ class LocalSpreadsheetTest extends TestCase {
 		$this->assertSame(['Excel Localisation', 'Excel Functions'], $datasource->listWorksheetNames('u1', '/reports/book.xlsx'));
 	}
 
+	public function testMissingWorksheetCannotFallBackToTheActiveSheet(): void {
+		$result = $this->workbookDatasource()->readData([
+			'user_id' => 'u1', 'link' => '/reports/book.xlsx', 'sheet' => 'Missing', 'range' => 'C1:D2',
+		]);
+		$this->assertSame([], $result['data']);
+		$this->assertSame('The selected worksheet is unavailable.', $result['error']);
+	}
+
 	public function testReadDataRefreshesCachedSpreadsheetsWithRoundedPercentagesOnce(): void {
 		$datasource = $this->workbookDatasource(2);
 		$options = [

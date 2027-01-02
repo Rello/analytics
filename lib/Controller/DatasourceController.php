@@ -19,6 +19,7 @@ use OCA\Analytics\Datasource\LocalSpreadsheet;
 use OCA\Analytics\Datasource\LocalJson;
 use OCA\Analytics\Datasource\Regex;
 use OCA\Analytics\Exception\DatasourceBlockedException;
+use OCA\Analytics\Service\DatasourceIconResolver;
 use OCA\Analytics\Service\DatasourcePolicy;
 use OCA\Analytics\Service\VariableService;
 use OCP\AppFramework\Controller;
@@ -55,6 +56,7 @@ class DatasourceController extends Controller {
 	const DATASET_TYPE_EXTERNAL_JSON = 6;
 	const DATASET_TYPE_LOCAL_SPREADSHEET = 7;
 	const DATASET_TYPE_LOCAL_JSON = 8;
+	const LOCAL_FILE_TYPES = [self::DATASET_TYPE_LOCAL_CSV, self::DATASET_TYPE_LOCAL_SPREADSHEET, self::DATASET_TYPE_LOCAL_JSON];
 
 	public function __construct(
 		string           $appName,
@@ -72,6 +74,7 @@ class DatasourceController extends Controller {
 		private DatasourcePolicy $policy,
 		VariableService  $VariableService,
 		IUserSession     $userSession,
+		private DatasourceIconResolver $icons,
 	) {
 		parent::__construct($appName, $request);
 		$this->logger = $logger;
@@ -241,6 +244,9 @@ class DatasourceController extends Controller {
 			return new DataResponse(['error' => $e->getMessage()], 400);
 		}
 		// Browsing must work before an extraction path has been chosen.
+		if ($type === self::DATASET_TYPE_LOCAL_JSON && isset($settings['link'])) {
+			$settings['link'] = htmlspecialchars((string)$settings['link'], ENT_NOQUOTES, 'UTF-8');
+		}
 		$settings['path'] = '';
 		$settings['timestamp'] = 'false';
 		try {
@@ -279,20 +285,20 @@ class DatasourceController extends Controller {
 			return ['error' => $e->getMessage(), 'data' => []];
 		}
 
-		$option = array();
-		// before 3.1.0, the options were in another format. as of 3.1.0 the standard option array is used
-		if ($datasetMetadata['link'][0] !== '{') {
-			$option['link'] = $datasetMetadata['link'];
-		} else {
-			$option = json_decode($datasetMetadata['link'], true);
-		}
+		// Before 3.1 the link was a raw path. Only stored JSON settings are escaped.
+		$link = $datasetMetadata['link'] ?? '';
+		$storedOptions = str_starts_with($link, '{');
+		$option = $storedOptions ? json_decode($link, true) : ['link' => $link];
 		unset($option['cacheKey']);
 		$option['user_id'] = $datasetMetadata['user_id'];
-		if (isset($option['link']) && in_array($datasourceId, [
-			self::DATASET_TYPE_LOCAL_CSV,
-			self::DATASET_TYPE_LOCAL_SPREADSHEET,
-			self::DATASET_TYPE_LOCAL_JSON,
-		], true)) {
+		if (isset($option['link']) && in_array($datasourceId, self::LOCAL_FILE_TYPES, true)) {
+			if ($storedOptions) {
+				foreach (['link', 'sheet'] as $field) {
+					if (isset($option[$field])) {
+						$option[$field] = htmlspecialchars_decode((string)$option[$field], ENT_NOQUOTES);
+					}
+				}
+			}
 			$option['link'] = $this->VariableService->replaceDatasourceText((string)$option['link']);
 		}
 		if ($forLiveReport && isset($datasetMetadata['cacheKey']) && $datasetMetadata['cacheKey'] !== '') {
@@ -443,9 +449,11 @@ class DatasourceController extends Controller {
 		$datasources = [];
 		$options = [];
 		$reportTemplates = [];
+		$icons = [];
 
 		foreach ($datasourceIndex as $key => $class) {
 			$datasources[$key] = $class->getName();
+			$icons[$key] = $this->icons->resolve($class);
 			$options[$key] = $class->getTemplate();
 			if ($class instanceof IReportTemplateProvider) {
 				$reportTemplates[$key] = $class->getReportTemplates();
@@ -457,6 +465,10 @@ class DatasourceController extends Controller {
 		$result['datasources'] = $datasources;
 		$result['options'] = $options;
 		$result['reportTemplates'] = $reportTemplates;
+		// Keep the legacy empty catalogue and avoid serializing an empty map as a list.
+		if ($icons !== []) {
+			$result['icons'] = $icons;
+		}
 
 		return $result;
 	}
@@ -474,7 +486,12 @@ class DatasourceController extends Controller {
 	public function inventory(): array {
 		$inventory = [];
 		foreach ($this->getOwnDatasources() + $this->getRegisteredDatasources(strict: true) as $id => $source) {
-			$inventory[$id] = ['id' => $id, 'name' => $source->getName(), 'class' => $source::class];
+			$inventory[$id] = [
+				'id' => $id,
+				'name' => $source->getName(),
+				'class' => $source::class,
+				'icon' => $this->icons->resolve($source),
+			];
 		}
 		return $inventory;
 	}

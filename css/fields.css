@@ -1,0 +1,138 @@
+/**
+ * SPDX-FileCopyrightText: 2027 Marcel Scherello
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/* Also used in dialogs, public reports and Analytics controls in Nextcloud Flow. */
+.analyticsFields {
+    --analytics-field-height: 40px;
+}
+
+/* A group puts the field border around the input and its inline controls. */
+.analyticsFields :is(
+    select, textarea, .analyticsFieldGroup,
+    input:not(.analyticsFieldGroup > input, [type="hidden"], [type="checkbox"], [type="radio"],
+        [type="color"], [type="range"], [type="file"], [type="submit"],
+        [type="button"], [type="reset"], [type="image"])
+) {
+    box-sizing: border-box;
+    min-height: var(--analytics-field-height);
+    padding: 7px 10px;
+    border: 1px solid var(--color-border-dark);
+    border-radius: 9px;
+    background-color: var(--color-main-background);
+    box-shadow: none;
+    color: var(--color-main-text);
+    font-size: 14px;
+    font-weight: 400;
+    transition: border-color .2s;
+
+    &.analyticsFieldGroup {
+        display: flex;
+        align-items: center;
+        padding-block: 0;
+    }
+
+    &:hover:not(:disabled) {
+        border-color: var(--color-primary-element);
+    }
+
+    &:focus-within {
+        border-color: var(--color-primary-element);
+        outline: 1px solid var(--color-primary-element);
+        outline-offset: 0;
+    }
+}
+
+.analyticsFields .analyticsFieldGroup > input {
+    flex: 1;
+    min-width: 0;
+    min-height: calc(var(--analytics-field-height) - 2px);
+    margin: 0;
+    padding: 0;
+    border: 0 !important;
+    outline: none;
+    /* Suppress Nextcloud's input shadow inside the group's hover and focus border. */
+    box-shadow: none !important;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+}
+
+.analyticsVariableField {
+    min-width: 0;
+}
+
+:is(#app-sidebar, .analyticsDialog .table) .analyticsVariableField {
+    width: 200px;
+    margin-block: 3px;
+}
+
+.datasetTabContainer .analyticsVariableField {
+    width: 100%;
+    margin: 0;
+}
+
+.analyticsFields .analyticsVariableField .analyticsFieldGroup {
+    position: relative;
+    padding-inline-end: 2px;
+}
+
+.analyticsVariableField .dropDownList {
+    position: absolute;
+    top: 100%;
+    inset-inline-start: 0;
+    max-width: 100%;
+}
+
+.analyticsFields .analyticsVariableField button.analyticsVariableToggle {
+    flex: none;
+    width: 28px;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-maxcontrast);
+    font: bold 14px monospace;
+    word-spacing: -4px;
+    white-space: nowrap;
+}
+
+.analyticsFields .analyticsVariableField button.analyticsVariableToggle:is(:hover, [aria-expanded="true"]) {
+    background-color: var(--color-background-hover);
+}
+
+.analyticsVariables:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-block: 6px;
+}
+
+.analyticsVariables small {
+    flex-basis: 100%;
+    color: var(--color-text-maxcontrast);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.analyticsFields .analyticsVariableField .analyticsVariables button {
+    background-color: var(--color-primary-element-light);
+    font: 12px monospace;
+    margin: 0;
+    min-height: 32px;
+    padding: 4px 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.analyticsFields .analyticsVariableField .analyticsVariables button:hover {
+    background-color: var(--color-primary-element-light-hover);
+}
+
+#sortable-list .analyticsVariableField {
+    flex: 1;
+    margin-inline-start: 10px;
+}

@@ -43,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
             checkbox.checked = source.allowed;
             const label = row.querySelector('label');
             label.htmlFor = checkbox.id;
-            label.textContent = source.name;
+            label.append(OCA.Analytics.Datasource.createIcon(source), source.name);
             list.append(row);
         }
         updateSelection();

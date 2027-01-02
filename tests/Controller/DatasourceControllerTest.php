@@ -7,6 +7,7 @@ use OCA\Analytics\Datasource\LocalCsv;
 use OCA\Analytics\Security\ExternalHttpClient;
 use OCA\Analytics\Storage\ClassicDecimal;
 use OCA\Analytics\Tests\Stubs\FakeL10N;
+use OCA\Analytics\Service\DatasourceIconResolver;
 use OCA\Analytics\Service\DatasourcePolicy;
 use PHPUnit\Framework\TestCase;
 
@@ -191,6 +192,22 @@ class DatasourceControllerTest extends TestCase {
         $this->assertArrayNotHasKey('content', $response->getData());
     }
 
+    public function testLocalPathAndSheetDecodeOnlyStoredEscaping(): void {
+        $spreadsheet = $this->createMock(\OCA\Analytics\Datasource\LocalSpreadsheet::class);
+        $spreadsheet->expects($this->once())->method('readData')->with([
+            'link' => '/R&D/Plan &amp; figures.xlsx', 'sheet' => 'R&D', 'user_id' => 'u1',
+        ])->willReturn(['error' => 0, 'data' => []]);
+        $csv = $this->createMock(LocalCsv::class);
+        $csv->expects($this->once())->method('readData')->with([
+            'link' => '/literal &amp; data.csv', 'user_id' => 'u1',
+        ])->willReturn(['error' => 0, 'data' => []]);
+        $controller = $this->createController(localCsv: $csv, spreadsheet: $spreadsheet);
+        $type = DatasourceController::DATASET_TYPE_LOCAL_SPREADSHEET;
+        $stored = $controller->encodeOptionsForStorage($type, '{"link":"/R&D/Plan &amp; figures.xlsx","sheet":"R&D"}');
+        $controller->read($type, ['link' => $stored, 'user_id' => 'u1']);
+        $controller->read(DatasourceController::DATASET_TYPE_LOCAL_CSV, ['link' => '/literal &amp; data.csv', 'user_id' => 'u1']);
+    }
+
     public function testSpreadsheetSheetsListsNamesForCurrentUsersFile(): void {
         $spreadsheet = $this->createMock(\OCA\Analytics\Datasource\LocalSpreadsheet::class);
         $spreadsheet->expects($this->once())->method('listWorksheetNames')
@@ -242,9 +259,12 @@ class DatasourceControllerTest extends TestCase {
                 ],
             ]);
 
-        $controller = $this->createController(null, $github);
+        $icons = $this->createMock(DatasourceIconResolver::class);
+        $icons->expects($this->once())->method('resolve')->with($github)->willReturn('/icons/github.svg');
+        $controller = $this->createController(github: $github, icons: $icons);
         $result = $controller->indexFiltered(DatasourceController::DATASET_TYPE_GIT);
 
+        $this->assertSame([3 => '/icons/github.svg'], $result['icons']);
         $this->assertArrayHasKey('reportTemplates', $result);
         $this->assertArrayHasKey(DatasourceController::DATASET_TYPE_GIT, $result['reportTemplates']);
         $this->assertArrayHasKey('github_demo_downloads', $result['reportTemplates'][DatasourceController::DATASET_TYPE_GIT]);
@@ -266,6 +286,7 @@ class DatasourceControllerTest extends TestCase {
         $controller = $this->createController($localCsv, null, $dispatcher);
         $result = $controller->own();
 
+        $this->assertSame(array_keys($result['datasources']), array_keys($result['icons']));
         $this->assertArrayHasKey(DatasourceController::DATASET_TYPE_LOCAL_CSV, $result['datasources']);
         $this->assertSame('Local CSV', $result['datasources'][DatasourceController::DATASET_TYPE_LOCAL_CSV]);
     }
@@ -951,7 +972,8 @@ class DatasourceControllerTest extends TestCase {
         ?\OCP\IUserSession $userSession = null,
         ?\OCA\Analytics\Datasource\LocalJson $localJson = null,
         ?DatasourcePolicy $policy = null,
-        ?ExternalCsv $externalCsv = null
+        ?ExternalCsv $externalCsv = null,
+        ?DatasourceIconResolver $icons = null
     ): DatasourceController {
         $appConfig = $this->createMock(\OCP\IAppConfig::class);
         $appConfig->method('getValueString')->willReturn('');
@@ -975,7 +997,8 @@ class DatasourceControllerTest extends TestCase {
             $dispatcher ?? $this->createMock(\OCP\EventDispatcher\IEventDispatcher::class),
             $policy ?? new DatasourcePolicy($appConfig),
             $variableService,
-            $userSession ?? $this->createMock(\OCP\IUserSession::class)
+            $userSession ?? $this->createMock(\OCP\IUserSession::class),
+            $icons ?? $this->createMock(DatasourceIconResolver::class)
         );
     }
 }

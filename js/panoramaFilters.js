@@ -139,16 +139,20 @@ OCA.Analytics.PanoramaFilters = {
         state.requests.set(key, request);
         return request.promise;
     },
-    replaceWidget: function (itemId, text) {
-        const old = document.getElementById('myWidget' + itemId);
-        if (!old) return;
-        if (old.tagName === 'CANVAS') Chart.getChart(old)?.destroy();
-        const tableKey = parseInt(itemId.replace(/[^0-9]+/g, ''), 10);
+    destroyWidget: function (widget) {
+        if (widget?.tagName === 'CANVAS') Chart.getChart(widget)?.destroy();
+        if (widget?.tagName !== 'TABLE') return;
+        const tableKey = parseInt(widget.id.replace(/[^0-9]+/g, ''), 10);
         const table = OCA.Analytics.tableObject?.[tableKey];
-        if (old.tagName === 'TABLE' && typeof table?.destroy === 'function' && table.table().node() === old) {
+        if (typeof table?.destroy === 'function' && table.table().node() === widget) {
             table.destroy();
             delete OCA.Analytics.tableObject[tableKey];
         }
+    },
+    replaceWidget: function (itemId, text) {
+        const old = document.getElementById('myWidget' + itemId);
+        if (!old) return;
+        this.destroyWidget(old);
         const replacement = document.createElement('div');
         replacement.id = old.id;
         replacement.textContent = text;
@@ -166,7 +170,7 @@ OCA.Analytics.PanoramaFilters = {
         try {
             const data = await this.request(reportId);
             if (!current()) return;
-            const processed = OCA.Analytics.Report.Backend.processReceivedData(structuredClone(data));
+            const processed = OCA.Analytics.Visualization.prepareReportData(data);
             if (!processed.data?.length) {
                 this.replaceWidget(itemId, t('analytics', 'No data'));
                 document.getElementById('analyticsWidgetReport' + itemId).textContent = data.options.name;
@@ -463,9 +467,16 @@ OCA.Analytics.PanoramaFilters = {
             Object.entries(OCA.Analytics.Filter.optionTextsArray).forEach(([key, text]) => operator.add(new Option(text, key)));
             operator.value = filter.operator;
             this.field(controls, t('analytics', 'Operator'), operator);
-            const defaultValueInput = this.input(filter.defaultValue);
-            defaultValueInput.className = 'sidebarInput';
-            const defaultValue = this.field(controls, t('analytics', 'Default value'), defaultValueInput);
+            const defaultField = document.createElement('div');
+            defaultField.className = 'panoramaFilterField';
+            const defaultLabel = document.createElement('label');
+            defaultLabel.textContent = t('analytics', 'Default value');
+            const defaultValue = this.input(filter.defaultValue);
+            defaultValue.className = 'sidebarInput';
+            defaultLabel.htmlFor = defaultValue.id = 'panoramaDefault-' + filter.id;
+            defaultField.append(defaultLabel, defaultValue);
+            controls.append(defaultField);
+            OCA.Analytics.Variables.filter(defaultValue);
             const showInHeader = this.field(settings, t('analytics', 'Show in panorama header'), this.input('', 'checkbox'));
             showInHeader.checked = filter.showInHeader !== false;
             const mappingTitle = document.createElement('div');
@@ -524,7 +535,7 @@ OCA.Analytics.PanoramaFilters = {
             }
             const setEnabled = () => {
                 settings.classList.toggle('is-disabled', !enabled.checked);
-                settings.querySelectorAll('input, select').forEach(control => { control.disabled = !enabled.checked; });
+                settings.querySelectorAll('input, select, button').forEach(control => { control.disabled = !enabled.checked; });
             };
             enabled.addEventListener('change', setEnabled);
             setEnabled();

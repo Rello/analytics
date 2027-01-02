@@ -16,11 +16,65 @@ if (!OCA.Analytics) {
      */
     OCA.Analytics = {};
 }
-/** Shared keyboard behavior for the app's existing modal surfaces. */
+/** Shared dialog frame, actions and keyboard behavior. */
 OCA.Analytics.Dialog = {
+    open({title, variant = 'simple', compact = false, content, actions = [], onClose, initialFocus,
+        prefix = 'analyticsDialog', id = prefix + 'Container', closeId = prefix + 'BtnClose'}) {
+        const fragment = document.importNode(document.getElementById('templateAnalyticsDialog').content, true);
+        const overlay = fragment.firstElementChild;
+        const dialog = overlay.querySelector('.analyticsDialog');
+        const heading = dialog.querySelector('.analyticsDialogTitle');
+        const close = dialog.querySelector('.analyticsDialogClose');
+        const body = dialog.querySelector('.analyticsDialogContent');
+        const footer = dialog.querySelector('.analyticsDialogButtonrow');
+
+        overlay.id = prefix + 'Overlay';
+        dialog.id = id;
+        dialog.classList.toggle('analyticsDialog--enhanced', variant === 'enhanced');
+        dialog.classList.toggle('analyticsDialog--compact', compact);
+        heading.id = prefix + 'Header';
+        heading.textContent = title;
+        dialog.setAttribute('aria-labelledby', heading.id);
+        close.id = closeId;
+        close.addEventListener('click', onClose);
+        dialog.querySelector('.analyticsDialogGuidance').id = prefix + 'Guidance';
+        body.id = prefix + 'Content';
+        if (content) body.append(content);
+
+        for (const action of actions) {
+            const button = document.importNode(document.getElementById('templateAnalyticsDialogAction').content, true).firstElementChild;
+            button.id = action.id;
+            button.classList.add(action.primary ? 'analyticsPrimary' : 'analyticsSecondary');
+            if (action.leading) button.classList.add('analyticsDialogButtonLeading');
+            if (action.className) button.classList.add(...action.className.trim().split(/\s+/));
+            button.textContent = action.label;
+            button.addEventListener('click', action.onClick);
+            footer.append(button);
+        }
+        if (!actions.length) footer.remove();
+
+        // A data preview or picker can open above an existing wizard.
+        const parent = document.querySelector('.analyticsDialogDim > .analyticsDialog:not([inert])');
+        document.body.append(fragment);
+        this.activate(dialog, onClose, initialFocus ? dialog.querySelector(initialFocus) : dialog);
+        if (parent) {
+            parent.inert = true;
+            dialog._analyticsDialogParent = parent;
+        }
+        return dialog;
+    },
+
+    close(dialog) {
+        if (!dialog?.isConnected) return;
+        dialog._analyticsDialogCleanup?.();
+        dialog.closest('.analyticsDialogDim').remove();
+        if (dialog._analyticsDialogParent) dialog._analyticsDialogParent.inert = false;
+        dialog._analyticsDialogDeactivate?.();
+    },
+
     focusable: function (container) {
         return [...container.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')]
-            .filter(element => element.tabIndex >= 0 && !element.disabled
+            .filter(element => element.tabIndex >= 0 && !element.disabled && !element.closest('[inert]')
                 && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
     },
 
@@ -61,78 +115,61 @@ OCA.Analytics.Dialog = {
  * @namespace OCA.Analytics.Wizard
  */
 OCA.Analytics.Wizard = {
-    sildeArray: [],
-    currentSlide: 0,
-    previousSlide: 0,
+    open: function ({title, template, actions, initialFocus, onClose = OCA.Analytics.Wizard.close}) {
+        if (document.getElementById('analyticsWizard')) return null;
+        return OCA.Analytics.Dialog.open({
+            id: 'analyticsWizard', prefix: 'wizard', closeId: 'wizardClose',
+            variant: 'enhanced', compact: true, title, actions, initialFocus, onClose,
+            content: document.importNode(document.getElementById(template).content, true),
+        });
+    },
 
     showFirstStart: function () {
-        OCA.Analytics.Wizard.sildeArray = [
-            ['', ''],
-            ['wizard-start', ''],
-            ['wizard-charts', ''],
-            ['wizard-filter', ''],
-            ['wizard-datasource', ''],
-            ['wizard-dataload', ''],
-            ['wizardFinal', OCA.Analytics.Wizard.wizardFinal]
-        ];
-        OCA.Analytics.Wizard.show();
-    },
-
-    show: function () {
-        OCA.Analytics.Wizard.currentSlide = 0;
-        if (!document.getElementById('analyticsWizard')) {
-            let wizard = document.importNode(document.getElementById('wizardDialog').content, true);
-            document.body.appendChild(wizard);
-        }
-        document.getElementById('wizardNext').addEventListener('click', OCA.Analytics.Wizard.next);
-        document.getElementById('wizardPrevious').addEventListener('click', OCA.Analytics.Wizard.previous);
-        document.getElementById('wizardClose').addEventListener('click', OCA.Analytics.Wizard.cancel);
-        OCA.Analytics.Dialog.activate(document.getElementById('analyticsWizard'), OCA.Analytics.Wizard.cancel);
-
-        // load all pages in the background
-        for (let i = 1; i < OCA.Analytics.Wizard.sildeArray.length; i++) {
-            let newpage = document.importNode(document.getElementById(OCA.Analytics.Wizard.sildeArray[i][0]).content, true);
-            newpage.firstElementChild.id = OCA.Analytics.Wizard.sildeArray[i][0] + 'Page';
-            document.getElementById('pageBody').appendChild(newpage);
-
-        }
-
-        // create the dots
-        for (let i = 1; i < OCA.Analytics.Wizard.sildeArray.length; i++) {
-            let dot = document.createElement('div');
-            dot.id = 'wizardDot' + i;
-            dot.classList.add('dot');
-            if (i === 1) dot.classList.add('active');
-            document.getElementById('wizardFooter').appendChild(dot);
-        }
-
-        OCA.Analytics.Wizard.next();
-    },
-
-    next: function () {
-        if (OCA.Analytics.Wizard.currentSlide < OCA.Analytics.Wizard.sildeArray.length - 1) {
-            OCA.Analytics.Wizard.previousSlide = OCA.Analytics.Wizard.currentSlide;
-            OCA.Analytics.Wizard.currentSlide++;
-            OCA.Analytics.Wizard.showPage();
-        }
-    },
-
-    previous: function () {
-        if (OCA.Analytics.Wizard.currentSlide !== 1) {
-            OCA.Analytics.Wizard.previousSlide = OCA.Analytics.Wizard.currentSlide;
-            OCA.Analytics.Wizard.currentSlide--;
-            OCA.Analytics.Wizard.showPage();
-        }
+        const slides = ['wizard-start', 'wizard-charts', 'wizard-filter', 'wizard-datasource', 'wizard-dataload', 'wizardFinal'];
+        let current = 0;
+        const wizard = OCA.Analytics.Wizard.open({
+            // TRANSLATORS: Title of the introduction to Analytics.
+            title: t('analytics', 'Introduction'),
+            template: 'wizardIntroduction',
+            actions: [
+                // TRANSLATORS: Go to the previous introduction slide.
+                {id: 'wizardPrevious', label: t('analytics', 'Back'), leading: true, onClick: () => showSlide(current - 1)},
+                // TRANSLATORS: Go to the next introduction slide.
+                {id: 'wizardNext', label: t('analytics', 'Next'), primary: true, onClick: () => showSlide(current + 1)},
+                {id: 'wizardDemo', label: t('analytics', 'Create Demo'), onClick: OCA.Analytics.Wizard.demo},
+                {id: 'wizardEnd', label: t('analytics', 'Start using Analytics'), primary: true, onClick: OCA.Analytics.Wizard.close},
+            ],
+        });
+        if (!wizard) return;
+        const body = wizard.querySelector('#pageBody');
+        const dots = slides.map(() => {
+            const dot = document.createElement('span');
+            dot.className = 'dot';
+            wizard.querySelector('#wizardFooter').append(dot);
+            return dot;
+        });
+        const showSlide = index => {
+            current = index;
+            const last = index === slides.length - 1;
+            const page = document.importNode(document.getElementById(slides[index]).content, true).firstElementChild;
+            page.id = slides[index] + 'Page';
+            body.replaceChildren(page);
+            body.scrollTop = 0;
+            dots.forEach((dot, i) => dot.classList.toggle('active', i === index));
+            wizard.querySelector('#wizardPrevious').hidden = index === 0;
+            wizard.querySelector('#wizardNext').hidden = last;
+            wizard.querySelector('#wizardDemo').hidden = !last;
+            wizard.querySelector('#wizardEnd').hidden = !last;
+            if (last) OCA.Analytics.Wizard.dismissWizard();
+            const heading = page.querySelector('h3, .description > p');
+            heading.tabIndex = -1;
+            heading.focus({preventScroll: true});
+        };
+        showSlide(0);
     },
 
     close: function () {
-        const wizard = document.getElementById('analyticsWizard');
-        wizard?.remove();
-        wizard?._analyticsDialogDeactivate?.();
-    },
-
-    cancel: function () {
-        OCA.Analytics.Wizard.close();
+        OCA.Analytics.Dialog.close(document.getElementById('analyticsWizard'));
     },
 
     dismissWizard: function () {
@@ -143,7 +180,7 @@ OCA.Analytics.Wizard = {
         xhr.send();
     },
 
-    demo: async function () {
+    demo: async function ({firstStart = false} = {}) {
         if (OCA.Analytics.Wizard.demoInstalling) return;
         OCA.Analytics.Wizard.demoInstalling = true;
         try {
@@ -154,50 +191,14 @@ OCA.Analytics.Wizard = {
             if (!response.ok || !(Number(result.panoramaId) > 0)) throw new Error('Demo import failed');
             OCA.Analytics.Wizard.dismissWizard();
             OCA.Analytics.Wizard.close();
-            window.location.href = OC.generateUrl('apps/analytics/pa/' + result.panoramaId);
+            window.location.href = OC.generateUrl('apps/analytics/pa/' + result.panoramaId) + (firstStart ? '#first-start' : '');
         } catch (error) {
             OCA.Analytics.Notification.notification('error', t('analytics', 'Import failed'));
         } finally {
             OCA.Analytics.Wizard.demoInstalling = false;
         }
     },
-
-    showPage: function () {
-        let nextSlide = OCA.Analytics.Wizard.sildeArray[OCA.Analytics.Wizard.currentSlide][0];
-        let prevSlide = OCA.Analytics.Wizard.sildeArray[OCA.Analytics.Wizard.previousSlide][0];
-        let callback = OCA.Analytics.Wizard.sildeArray[OCA.Analytics.Wizard.currentSlide][1];
-        let prev = document.getElementById('wizardPrevious');
-        let next = document.getElementById('wizardNext');
-
-        if (prevSlide !== '') document.getElementById(prevSlide + 'Page').style.display = 'none';
-        document.getElementById(nextSlide + 'Page').style.display = '';
-
-        document.querySelector('.dot.active').classList.remove('active');
-        document.getElementById('wizardDot' + OCA.Analytics.Wizard.currentSlide).classList.add('active');
-
-        if (typeof callback === 'function') {
-            callback();
-        }
-
-        OCA.Analytics.Wizard.currentSlide === 1 ? prev.style.visibility = 'hidden' : prev.style.visibility = 'initial';
-        OCA.Analytics.Wizard.currentSlide === OCA.Analytics.Wizard.sildeArray.length - 1 ? next.style.visibility = 'hidden' : next.style.visibility = 'initial';
-        const page = document.getElementById(nextSlide + 'Page');
-        const heading = page.querySelector('h2, h3');
-        if (heading) {
-            heading.id ||= nextSlide + 'Heading';
-            heading.tabIndex = -1;
-            document.getElementById('analyticsWizard').setAttribute('aria-labelledby', heading.id);
-        }
-        document.getElementById('pageBody').scrollTop = 0;
-        (heading || OCA.Analytics.Dialog.focusable(page)[0] || next).focus({preventScroll: true});
-    },
-
-    wizardFinal: function () {
-        document.getElementById('wizardEnd').addEventListener('click', OCA.Analytics.Wizard.close);
-        document.getElementById('wizardDemo').addEventListener('click', OCA.Analytics.Wizard.demo);
-        OCA.Analytics.Wizard.dismissWizard();
-    }
-}
+};
 
 /**
  * @namespace OCA.Analytics.WhatsNew
@@ -329,49 +330,20 @@ OCA.Analytics.Notification = {
     },
 
     info: function (header, text, guidance) {
-        OCA.Analytics.Notification.closeExistingDialog();
-        document.body.insertAdjacentHTML('beforeend',
-            '<div id="analyticsDialogOverlay" class="analyticsDialogDim"></div>'
-            + '<div id="analyticsDialogContainer" aria-labelledby="analyticsDialogHeader" class="analyticsDialog">'
-            + '<button type="button" class="analyticsDialogClose" id="analyticsDialogBtnClose" aria-label="' + t('analytics', 'Close') + '"></button>'
-            + '<div class="analyticsDialogHeader"><span class="analyticsDialogHeaderIcon"></span><span id="analyticsDialogHeader" style="margin-left: 10px;"></span></div>'
-            + '<span id="analyticsDialogGuidance" class="userGuidance"></span><br><br>'
-            + '<div id="analyticsDialogContent">'
-            + '</div>'
-            + '<br><div class="analyticsDialogButtonrow">'
-            + '<button type="button" class="button analyticsPrimary" id="analyticsDialogBtnGo">' + t('analytics', 'OK') + '</button>'
-            + '</div></div>'
-        );
-        document.getElementById('analyticsDialogHeader').textContent = header;
-        document.getElementById('analyticsDialogGuidance').innerHTML = guidance;
-        document.getElementById('analyticsDialogContent').innerHTML = text;
-        document.getElementById("analyticsDialogBtnClose").addEventListener("click", OCA.Analytics.Notification.dialogClose);
-        document.getElementById("analyticsDialogBtnGo").addEventListener("click", OCA.Analytics.Notification.dialogClose);
-        OCA.Analytics.Dialog.activate(document.getElementById('analyticsDialogContainer'), OCA.Analytics.Notification.dialogClose);
+        const dialog = OCA.Analytics.Notification.htmlDialogInitiate(header, null, {
+            closeOnly: true, primaryLabel: t('analytics', 'OK'),
+        });
+        const hint = dialog.querySelector('.analyticsDialogGuidance');
+        hint.innerHTML = guidance || '';
+        hint.hidden = !guidance;
+        dialog.querySelector('.analyticsDialogContent').innerHTML = text;
     },
 
     confirm: function (header, text, callback) {
-        OCA.Analytics.Notification.closeExistingDialog();
-        document.body.insertAdjacentHTML('beforeend',
-            '<div id="analyticsDialogOverlay" class="analyticsDialogDim"></div>'
-            + '<div id="analyticsDialogContainer" aria-labelledby="analyticsDialogHeader" class="analyticsDialog">'
-            + '<button type="button" class="analyticsDialogClose" id="analyticsDialogBtnClose" aria-label="' + t('analytics', 'Close') + '"></button>'
-            + '<div class="analyticsDialogHeader"><span class="analyticsDialogHeaderIcon"></span><span id="analyticsDialogHeader" style="margin-left: 10px;"></span></div>'
-            + '<div id="analyticsDialogContent">'
-            + '<div style="text-align:center; padding-top:100px" class="get-metadata icon-loading"></div>'
-            + '</div>'
-            + '<br><div class="analyticsDialogButtonrow">'
-            + '<button type="button" class="button analyticsSecondary" id="analyticsDialogBtnCancel">' + t('analytics', 'Cancel') + '</button>'
-            + '<button type="button" class="button analyticsPrimary" id="analyticsDialogBtnGo">' + t('analytics', 'OK') + '</button>'
-            + '</div></div>'
-        );
-        document.getElementById('analyticsDialogHeader').textContent = header;
-        document.getElementById('analyticsDialogContent').innerHTML = text;
-        document.getElementById("analyticsDialogBtnClose").addEventListener("click", OCA.Analytics.Notification.dialogClose);
-        document.getElementById("analyticsDialogBtnCancel").addEventListener("click", OCA.Analytics.Notification.dialogClose);
-        document.getElementById("analyticsDialogBtnGo").addEventListener("click", callback);
-        OCA.Analytics.Dialog.activate(document.getElementById('analyticsDialogContainer'), OCA.Analytics.Notification.dialogClose,
-            document.getElementById('analyticsDialogBtnGo'));
+        const dialog = OCA.Analytics.Notification.htmlDialogInitiate(header, callback, {
+            initialFocus: '#analyticsDialogBtnGo',
+        });
+        dialog.querySelector('.analyticsDialogContent').innerHTML = text;
     },
 
     /**
@@ -398,64 +370,32 @@ OCA.Analytics.Notification = {
      */
     htmlDialogInitiate: function (header, callback, options = {}) {
         const dialogOptions = OCA.Analytics.Notification.normalizeDialogOptions(options);
-        // TRANSLATORS: Verb: dismiss the dialog.
-        const closeLabel = t('analytics', 'Close');
-
         OCA.Analytics.Notification.closeExistingDialog();
-        document.body.insertAdjacentHTML('beforeend',
-            '<div id="analyticsDialogOverlay" class="analyticsDialogDim"></div>'
-            + '<div id="analyticsDialogContainer" aria-labelledby="analyticsDialogHeader" class="analyticsDialog'
-            + (dialogOptions.variant === 'enhanced' ? ' analyticsDialog--enhanced' : '')
-            + '">'
-            + '<button type="button" class="analyticsDialogClose" id="analyticsDialogBtnClose" aria-label="' + closeLabel + '"></button>'
-            + '<div class="analyticsDialogHeaderWrap">'
-            + '<div class="analyticsDialogHeader"><span class="analyticsDialogHeaderIcon"></span><span id="analyticsDialogHeader" style="margin-left: 10px;"></span></div>'
-            + '<span id="analyticsDialogGuidance" class="userGuidance analyticsDialogGuidance"></span>'
-            + '</div>'
-            + '<div id="analyticsDialogContent">'
-            + '<div style="text-align:center; padding-top:100px" class="get-metadata icon-loading"></div>'
-            + '</div>'
-            + (
-                dialogOptions.showActions
-                    ? '<div class="analyticsDialogButtonrow">'
-                    + (
-                        dialogOptions.leadingAction
-                            ? '<button type="button" class="button analyticsSecondary analyticsDialogButtonLeading'
-                            + (dialogOptions.leadingAction.className ? ' ' + dialogOptions.leadingAction.className : '')
-                            + '" id="analyticsDialogBtnLeading">'
-                            + dialogOptions.leadingAction.label
-                            + '</button>'
-                            : ''
-                    )
-                    + (dialogOptions.closeOnly ? '' :
-                        '<button type="button" class="button analyticsSecondary" id="analyticsDialogBtnCancel">' + t('analytics', 'Cancel') + '</button>')
-                    + '<button type="button" class="button analyticsPrimary" id="analyticsDialogBtnGo">'
-                    + (dialogOptions.closeOnly ? closeLabel : t('analytics', 'OK'))
-                    + '</button>'
-                    + '</div>'
-                    : ''
-            )
-            + '</div>'
-        );
-
-        const dialogContainer = document.getElementById('analyticsDialogContainer');
-        dialogContainer._analyticsDialogOptions = dialogOptions;
-        document.getElementById('analyticsDialogHeader').textContent = header;
-
-        document.getElementById("analyticsDialogBtnClose").addEventListener("click", OCA.Analytics.Notification.dialogClose);
+        const onClose = OCA.Analytics.Notification.dialogClose;
+        const actions = [];
         if (dialogOptions.showActions) {
-            if (!dialogOptions.closeOnly) {
-                document.getElementById("analyticsDialogBtnCancel").addEventListener("click", OCA.Analytics.Notification.dialogClose);
+            if (dialogOptions.leadingAction) {
+                actions.push({...dialogOptions.leadingAction, id: 'analyticsDialogBtnLeading', leading: true});
             }
-            document.getElementById("analyticsDialogBtnGo").addEventListener("click",
-                dialogOptions.closeOnly ? OCA.Analytics.Notification.dialogClose : callback);
+            if (!dialogOptions.closeOnly) {
+                actions.push({id: 'analyticsDialogBtnCancel', label: t('analytics', 'Cancel'), onClick: onClose});
+            }
+            // TRANSLATORS: Verb, dismiss the dialog.
+            const closeLabel = t('analytics', 'Close');
+            actions.push({
+                id: 'analyticsDialogBtnGo', primary: true,
+                label: dialogOptions.primaryLabel || (dialogOptions.closeOnly ? closeLabel : t('analytics', 'OK')),
+                onClick: dialogOptions.closeOnly ? onClose : callback,
+            });
         }
-
-        if (dialogOptions.showActions && dialogOptions.leadingAction) {
-            document.getElementById('analyticsDialogBtnLeading').addEventListener('click', dialogOptions.leadingAction.onClick);
-        }
-        OCA.Analytics.Dialog.activate(dialogContainer, OCA.Analytics.Notification.dialogClose);
-        return dialogContainer;
+        const loading = document.createElement('div');
+        loading.className = 'get-metadata icon-loading';
+        const dialog = OCA.Analytics.Dialog.open({
+            title: header, variant: dialogOptions.variant, content: loading,
+            actions, onClose, initialFocus: dialogOptions.initialFocus,
+        });
+        dialog._analyticsDialogOptions = dialogOptions;
+        return dialog;
     },
 
     htmlDialogUpdate: function (content, guidance, options = null) {
@@ -503,17 +443,15 @@ OCA.Analytics.Notification = {
     },
 
     htmlDialogUpdateAdd: function (guidance) {
-        document.getElementById('analyticsDialogGuidance').innerHTML += '<br>' + guidance;
+        const hint = document.getElementById('analyticsDialogGuidance');
+        if (!hint) return;
+        hint.hidden = false;
+        hint.append(document.createElement('br'), guidance);
+        hint.scrollTop = hint.scrollHeight;
     },
 
     dialogClose: function () {
-        const dialogContainer = document.getElementById('analyticsDialogContainer');
-        if (dialogContainer && typeof dialogContainer._analyticsDialogCleanup === 'function') {
-            dialogContainer._analyticsDialogCleanup();
-        }
-        dialogContainer?.remove();
-        document.getElementById('analyticsDialogOverlay')?.remove();
-        dialogContainer?._analyticsDialogDeactivate?.();
+        OCA.Analytics.Dialog.close(document.getElementById('analyticsDialogContainer'));
     },
 
     normalizeDialogOptions: function (options = {}) {

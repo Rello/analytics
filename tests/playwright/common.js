@@ -517,12 +517,8 @@ async function createStoredReport(page, reportName, reportSubheader, options = {
     );
   }
 
-  await clickFirst(
-    page,
-    ['#wizardNewTemplateOwnReport', 'button:has-text("Own report")', 'button:has-text("Eigenen Bericht")'],
-    'wizard own report'
-  );
   await fillRequired(page, '#wizardNewName', reportName, 'wizard report name');
+  await page.locator('#wizardMore summary').click();
   await fillRequired(page, '#wizardNewSubheader', reportSubheader, 'wizard report subheader');
   await clickFirst(page, ['#wizardNext'], 'wizard next from basics');
 
@@ -605,16 +601,18 @@ async function openReportAutomationTab(page, reportName, {reportId, datasetId}) 
   await maintenance.click();
   await page.waitForFunction(id => Number(OCA.Analytics.currentDataset) === id, datasetId);
   await page.locator('#tabHeaderDataload').click();
-  await page.locator('#datasourceSelect').waitFor();
+  await page.locator('#datasourceSelect').waitFor({state: 'attached'});
 }
 
 async function selectDataloadSource(page, label) {
+  if (await page.locator('#dataloadCreate').isHidden()) await page.locator('#newAutomation').click();
   const datasource = page.locator('#datasourceSelect').first();
   await datasource.waitFor({ state: 'visible', timeout: 15000 });
   await datasource.selectOption({ label });
 }
 
 async function createDataloadEntry(page, {deletion = false} = {}) {
+  if (await page.locator('#dataloadCreate').isHidden()) await page.locator('#newAutomation').click();
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/apps/analytics/dataload')),
     page.locator(deletion ? '#createDataDeletionButton' : '#createDataloadButton').click(),
@@ -627,7 +625,7 @@ async function createDataloadEntry(page, {deletion = false} = {}) {
 }
 
 function dataloadEntryLink(page, id) {
-  return page.locator('#dataLoadList a[data-dataload-id="' + id + '"], #dataDeleteList a[data-dataload-id="' + id + '"]');
+  return page.locator('.dataloadItem[data-dataload-id="' + id + '"] .dataloadToggle');
 }
 
 async function openDataloadEntry(page, id) {
@@ -638,6 +636,9 @@ async function openDataloadEntry(page, id) {
 async function deleteCurrentDataloadEntry(page, datasetId, id) {
   assert.equal(await page.evaluate(() => Number(OCA.Analytics.currentDataset)), datasetId);
   assert.equal(await page.locator('#dataloadDetail').getAttribute('data-dataload-id'), String(id));
+  if (!await page.locator('#dataloadMore').evaluate(more => more.open)) {
+    await page.locator('#dataloadMore summary').click();
+  }
   await page.locator('#dataloadDeleteButton').click();
   const result = await clickAndWaitForResponse(page, page.locator('#analyticsDialogBtnGo'), 'DELETE', 'dataload/' + id);
   assert.equal(result, true);

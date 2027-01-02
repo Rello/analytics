@@ -32,12 +32,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     OCA.Analytics.registerHandler('favoriteUpdate', 'report', function (id, isFavorite) {
-        OCA.Analytics.Report.favoriteUpdate(id, isFavorite);
+        OCA.Analytics.Navigation.saveFavorite('favorite', id, isFavorite);
     });
 
-    OCA.Analytics.registerHandler('saveIcon', 'report', function () {
-        OCA.Analytics.Filter.Backend.saveReport();
-    });
+    OCA.Analytics.registerHandler('saveIcon', 'report', OCA.Analytics.Filter.Backend.saveReport);
 
 })
 
@@ -48,14 +46,7 @@ Object.assign(OCA.Analytics.Report, {
 
     newReport: function () {
         OCA.Analytics.Sidebar.close();
-        OCA.Analytics.Wizard.sildeArray = [
-            ['', ''],
-            ['wizardNewTemplate', OCA.Analytics.Sidebar.Report.wizard],
-            ['wizardNewGeneral', ''],
-            ['wizardNewType', ''],
-            ['wizardNewVisual', '']
-        ];
-        OCA.Analytics.Wizard.show();
+        new OCA.Analytics.ReportWizard().open();
     },
 
     handleNavigationClicked: function (evt) {
@@ -77,16 +68,6 @@ Object.assign(OCA.Analytics.Report, {
         OCA.Analytics.unsavedChanges = false;
         OCA.Analytics.Sidebar.close();
         OCA.Analytics.Report.Backend.getData();
-    },
-
-    favoriteUpdate: function (datasetId, isFavorite) {
-        let params = 'favorite=' + isFavorite;
-        let xhr = new XMLHttpRequest();
-        xhr.open('POST', OC.generateUrl('apps/analytics/favorite/' + datasetId, true), true);
-        xhr.setRequestHeader('requesttoken', OC.requestToken);
-        xhr.setRequestHeader('OCS-APIREQUEST', 'true');
-        xhr.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-        xhr.send(params);
     },
 
     /**
@@ -117,17 +98,21 @@ Object.assign(OCA.Analytics.Report, {
                         });
             */
 
-            OCA.Analytics.currentReportData.data = OCA.Analytics.Visualization.formatDates(OCA.Analytics.currentReportData.data);
-            let visualization = OCA.Analytics.currentReportData.options.visualization;
-            if (visualization === 'chart') {
-                let ctx = document.getElementById('myChart').getContext('2d');
-                OCA.Analytics.Visualization.buildChart(ctx, OCA.Analytics.currentReportData, OCA.Analytics.Report.getDefaultChartOptions());
-            } else if (visualization === 'table') {
-                OCA.Analytics.Visualization.buildDataTable(document.getElementById("tableContainer"), OCA.Analytics.currentReportData);
-            } else {
-                let ctx = document.getElementById('myChart').getContext('2d');
-                OCA.Analytics.Visualization.buildChart(ctx, OCA.Analytics.currentReportData, OCA.Analytics.Report.getDefaultChartOptions());
-                OCA.Analytics.Visualization.buildDataTable(document.getElementById("tableContainer"), OCA.Analytics.currentReportData);
+            const report = OCA.Analytics.currentReportData;
+            const visualization = OCA.Analytics.Visualization;
+            if (report.options.visualization !== 'table') {
+                visualization.showElement('tableSeparatorContainer');
+                visualization.showElement('chartContainer');
+                const ctx = document.getElementById('myChart').getContext('2d');
+                OCA.Analytics.chartObject = visualization.buildChart(ctx, report, this.getDefaultChartOptions(), () => {
+                    OCA.Analytics.unsavedChanges = true;
+                    OCA.Analytics.Filter.syncChartLegendSelections();
+                    OCA.Analytics.Filter.toggleSaveButtonDisplay();
+                });
+                if (OCA.Analytics.chartObject.data.datasets.length > 1) visualization.showElement('chartLegendContainer');
+            }
+            if (report.options.visualization !== 'chart') {
+                visualization.buildDataTable(document.getElementById('tableContainer'), report);
             }
         } else {
             OCA.Analytics.Visualization.showElement('noDataContainer');
@@ -143,97 +128,12 @@ Object.assign(OCA.Analytics.Report, {
      * Provide default configuration for Chart.js
      */
     getDefaultChartOptions: function () {
-        return {
-            maintainAspectRatio: false,
-            responsive: true,
-            scales: {
-                'primary': {
-                    type: 'linear',
-                    stacked: false,
-                    position: 'left',
-                    display: true,
-                    grid: {
-                        display: true,
-                    },
-                    ticks: {
-                        callback: function (value) {
-                            return value.toLocaleString();
-                        },
-                    },
-                },
-                'secondary': {
-                    type: 'linear',
-                    stacked: false,
-                    position: 'right',
-                    display: false,
-                    grid: {
-                        display: false,
-                    },
-                    ticks: {
-                        callback: function (value) {
-                            return value.toLocaleString();
-                        },
-                    },
-                },
-                'x': {
-                    stacked: false,
-                    type: 'category',
-                    time: {
-                        tooltipFormat: 'LL',
-                    },
-                    distribution: 'linear',
-                    grid: {
-                        display: false
-                    },
-                    display: true,
-                },
-            },
-            animation: {
-                duration: 0 // general animation time
-            },
-
-            interaction: {
-                mode: 'x',
-                intersect: false,
-            },
-
-            plugins: {
-                legend: {
-                    display: false,
-                },
-                tooltip: OCA.Analytics.Visualization.getSharedTooltipOptions(),
-                datalabels: {
-                    display: false,
-                    formatter: (value, ctx) => {
-                        let sum = 0;
-                        let dataArr = ctx.chart.data.datasets[0].data;
-                        dataArr.map(data => {
-                            sum += data;
-                        });
-                        value = (value * 100 / sum).toFixed(0);
-                        if (value > 5) {
-                            return value + "%";
-                        } else {
-                            return '';
-                        }
-                    },
-                },
-                zoom: {
-                    pan: {
-                        enabled: true,
-                        mode: 'x',
-                        modifierKey: 'ctrl',
-                    },
-                    zoom: {
-                        drag: {
-                            enabled: true
-                        },
-                        mode: 'x',
-                        onZoom: this.toggleZoomResetButton,
-                    },
-                }
-            },
+        const options = OCA.Analytics.Visualization.defaultChartOptions({legend: false});
+        options.plugins.zoom = {
+            pan: {enabled: true, mode: 'x', modifierKey: 'ctrl'},
+            zoom: {drag: {enabled: true}, mode: 'x', onZoom: this.toggleZoomResetButton},
         };
+        return options;
     },
 
     /**
@@ -424,18 +324,21 @@ Object.assign(OCA.Analytics.Report, {
         }
     },
 
+    destroyVisualizations: function () {
+        OCA.Analytics.chartObject?.destroy();
+        OCA.Analytics.chartObject = null;
+        for (const table of Object.values(OCA.Analytics.tableObject)) {
+            table.off('length.dt order.dt column-reorder');
+            table.destroy();
+        }
+        OCA.Analytics.tableObject = [];
+    },
+
     /**
      * Clear current chart and table elements
      */
     resetContentArea: function () {
-        let key = Object.keys(OCA.Analytics.tableObject)[0];
-        if (key !== undefined) {
-            // Remove the event listener for 'order.dt' first
-            OCA.Analytics.tableObject[key].off('length.dt order.dt column-reorder');
-            OCA.Analytics.tableObject[key].destroy();
-        }
-
-        OCA.Analytics.tableObject = [];
+        OCA.Analytics.Report.destroyVisualizations();
         OCA.Analytics.Visualization.hideElement('chartContainer');
         OCA.Analytics.Visualization.hideElement('chartLegendContainer');
         const chartContainer = document.getElementById('chartContainer');
@@ -712,6 +615,7 @@ Object.assign(OCA.Analytics.Report, {
         if (!inputField.hasAttribute('data-dropdownlistindex')) {
             return;
         }
+        if (inputField.parentElement.querySelector('.analyticsVariableToggle[aria-expanded="true"]')) return;
         // make the list align-able
         inputField.style.position = 'relative';
         let dropDownListIndex = inputField.dataset.dropdownlistindex;
@@ -1036,15 +940,20 @@ Object.assign(OCA.Analytics.Report.Backend = {
         OCA.Analytics.Notification.notification('error', errorMessage);
     },
 
-    /**
-     * Fetch report data from the backend
-     */
-    getData: function () {
+    stop: function () {
+        OCA.Analytics.Report.Backend.startRefreshTimer(0);
         if (OCA.Analytics.currentXhrRequest) {
             const previousRequest = OCA.Analytics.currentXhrRequest;
             OCA.Analytics.currentXhrRequest = null;
             previousRequest.abort();
         }
+    },
+
+    /**
+     * Fetch report data from the backend
+     */
+    getData: function () {
+        OCA.Analytics.Report.Backend.stop();
         OCA.Analytics.Report.resetContentArea();
         OCA.Analytics.Visualization.showContentByType('loading');
 
@@ -1151,72 +1060,33 @@ Object.assign(OCA.Analytics.Report.Backend = {
     },
 
     processReceivedData: function (data) {
-        data.options.chartoptions = OCA.Analytics.ChartOptions.parseAndNormalize(data.options.chartoptions);
-
-        data.options.dataoptions = OCA.Analytics.Flexible.parseDataOptions(data.options.dataoptions);
-
-        const parsedFilterOptions = OCA.Analytics.ChartOptions.safeParse(data.options.filteroptions, {});
-        data.options.filteroptions = (
-            parsedFilterOptions !== null
-            && typeof parsedFilterOptions === 'object'
-            && !Array.isArray(parsedFilterOptions)
-        ) ? parsedFilterOptions : {};
-
-        const parsedTableOptions = OCA.Analytics.ChartOptions.safeParse(data.options.tableoptions, {});
-        data.options.tableoptions = (parsedTableOptions !== null && typeof parsedTableOptions === 'object') ? parsedTableOptions : {};
-
-        // Keep server errors and empty results intact for buildReport's error/empty state.
-        if (String(data.error ?? 0) !== '0' || !Array.isArray(data.data) || data.data.length === 0) {
-            return data;
-        }
-
-        const processing = data.queryProcessing || {};
-        // Flexible queries can apply these operations in SQL/PHP. Do not repeat them in the browser.
-        if (!processing.backendProcessed || !processing.sorting) {
-            data = OCA.Analytics.Visualization.sortDates(data);
-        }
-        if (!processing.backendProcessed || !processing.timeAggregation) {
-            data = OCA.Analytics.Visualization.applyTimeAggregation(data);
-        }
-        if (!processing.backendProcessed || !processing.topN) {
-            data = OCA.Analytics.Visualization.applyTopN(data);
-        }
-
-        return data;
+        return OCA.Analytics.Visualization.prepareReportData(data);
     },
 
     /**
      * Retrieve available dataset templates from server
      */
-    getDatasetDefinitions: function () {
-        let requestUrl = OC.generateUrl('apps/analytics/dataset');
-        fetch(requestUrl, {
-            method: 'GET',
-            headers: OCA.Analytics.headers()
-        })
-            .then(response => response.json())
-            .then(data => {
-                OCA.Analytics.datasets = data;
-            });
+    getDatasetDefinitions: async function () {
+        const response = await fetch(OC.generateUrl('apps/analytics/dataset'), {headers: OCA.Analytics.headers()});
+        const data = response.ok && await response.json();
+        if (!Array.isArray(data)) throw new Error(t('analytics', 'Failed to load dataset'));
+        OCA.Analytics.datasets = data;
     },
 
     /**
      * Continuously refresh data in given interval
      */
     startRefreshTimer(minutes) {
-        if (minutes !== 0 && !isNaN(minutes)) {
-            if (OCA.Analytics.refreshTimer === null) {
-                OCA.Analytics.refreshTimer = setTimeout(OCA.Analytics.Report.Backend.getData, minutes * 60 * 1000)
-            } else {
-                clearTimeout(OCA.Analytics.refreshTimer)
-                OCA.Analytics.refreshTimer = null
+        clearTimeout(OCA.Analytics.refreshTimer);
+        OCA.Analytics.refreshTimer = null;
+        if (!(minutes > 0)) return;
+        OCA.Analytics.refreshTimer = setTimeout(() => {
+            if (OCA.Analytics.currentContentType !== 'report') return;
+            if (OCA.Analytics.Filter.pendingSave || OCA.Analytics.unsavedChanges) {
                 OCA.Analytics.Report.Backend.startRefreshTimer(minutes);
+                return;
             }
-        } else {
-            if (OCA.Analytics.refreshTimer !== null) {
-                clearTimeout(OCA.Analytics.refreshTimer)
-                OCA.Analytics.refreshTimer = null
-            }
-        }
+            OCA.Analytics.Report.Backend.getData();
+        }, minutes * 60 * 1000);
     },
 });

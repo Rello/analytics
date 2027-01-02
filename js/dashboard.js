@@ -12,45 +12,15 @@
 document.addEventListener('DOMContentLoaded', function () {
     if (typeof OCA.Dashboard === 'object') {
         OCA.Dashboard.register('analytics', (el) => {
+            OCA.Analytics.Dashboard.clearFavorites();
             el.innerHTML = '<ul id="ulAnalytics"></ul>';
             OCA.Analytics.Dashboard.getFavorites();
         });
     }
 })
 
-OCA.Analytics = Object.assign({}, OCA.Analytics, {
-    TYPE_GROUP: 0,
-    TYPE_INTERNAL_FILE: 1,
-    TYPE_INTERNAL_DB: 2,
-    TYPE_GIT: 3,
-    TYPE_EXTERNAL_FILE: 4,
-    TYPE_EXTERNAL_REGEX: 5,
-    TYPE_SPREADSHEET: 7,
-    TYPE_SHARED: 99,
-    // flexible mapping depending on type required by the used chart library
-    // Add in all js files!
-    chartTypeMapping: {
-        'datetime': 'line',
-        'column': 'bar',
-        'columnSt': 'bar', // map stacked type also to base type; needed in filter
-        'columnSt100': 'bar', // map stacked type also to base type; needed in filter
-        'area': 'line',
-        'line': 'line',
-        'doughnut': 'doughnut',
-        'funnel': 'funnel'
-    },
-    /**
-     * Build common request headers for backend calls
-     */
-    headers: function () {
-        let headers = new Headers();
-        headers.append('requesttoken', OC.requestToken);
-        headers.append('OCS-APIREQUEST', 'true');
-        headers.append('Content-Type', 'application/json');
-        return headers;
-    },
-    stories: [],
-});
+// The standalone Nextcloud dashboard loads this script without app.js.
+OCA.Analytics ??= {};
 
 /**
  * @namespace OCA.Analytics.Dashboard
@@ -60,11 +30,19 @@ OCA.Analytics.Dashboard = {
 
     init: function () {
         OCA.Analytics.Visualization?.showContentByType('intro');
-        document.getElementById('ulAnalytics').innerHTML = '';
+        this.clearFavorites();
         // show favorites when the Analytics app itself is loaded
         if (decodeURI(location.hash).length === 0) {
             OCA.Analytics.Dashboard.getFavorites();
         }
+    },
+
+    clearFavorites: function () {
+        this.favoritesRequestId++;
+        const list = document.getElementById('ulAnalytics');
+        if (!list) return;
+        for (const canvas of list.querySelectorAll('canvas')) Chart.getChart(canvas)?.destroy();
+        list.replaceChildren();
     },
 
     getFavorites: function () {
@@ -74,17 +52,13 @@ OCA.Analytics.Dashboard = {
             return;
         }
 
-        const requests = [];
-        requests.push(fetch(OC.generateUrl('apps/analytics/favorites'), {
-            method: 'GET',
-            headers: OCA.Analytics.headers(),
-        }));
-        requests.push(fetch(OC.generateUrl('apps/analytics/panoramaFavorites'), {
-            method: 'GET',
-            headers: OCA.Analytics.headers(),
-        }));
+        const headers = OCA.Analytics.headers?.() ?? {requesttoken: OC.requestToken, 'OCS-APIREQUEST': 'true'};
+        // The standalone widget has no navigation list to resolve panorama IDs.
+        const stories = OCA.Analytics.stories;
+        const requests = ['favorites', stories ? 'panoramaFavorites' : 'panorama'].map(endpoint =>
+            fetch(OC.generateUrl('apps/analytics/' + endpoint), {headers}));
 
-        Promise.all(requests)
+        return Promise.all(requests)
             .then(responses => Promise.all(responses.map(response => OCA.Analytics.Dashboard.parseJsonResponse(response))))
             .then(responseData => {
                 if (requestId !== OCA.Analytics.Dashboard.favoritesRequestId) {
@@ -97,7 +71,10 @@ OCA.Analytics.Dashboard = {
                 }
 
                 const reportFavorites = Array.isArray(responseData[0]) ? [...new Set(responseData[0])] : [];
-                const panoramaFavorites = Array.isArray(responseData[1]) ? [...new Set(responseData[1])] : [];
+                const panoramas = Array.isArray(responseData[1]) ? responseData[1] : [];
+                const panoramaFavorites = stories
+                    ? [...new Set(panoramas)].map(id => stories.find(item => Number(item.id) === Number(id))).filter(Boolean)
+                    : panoramas.filter(item => Number(item.favorite) === 1);
 
                 if (reportFavorites.length > 0 || panoramaFavorites.length > 0) {
                     favoritesList.replaceChildren();
@@ -110,17 +87,14 @@ OCA.Analytics.Dashboard = {
                         OCA.Analytics.Dashboard.getData(dataset, requestId);
                     }
 
-                    for (let panorama of panoramaFavorites) {
-                        let story = OCA.Analytics.stories.find(x => parseInt(x.id) === parseInt(panorama));
-                        if (story !== undefined) {
-                            const listItem = document.createElement('li');
-                            listItem.id = 'analyticsWidgetItem-panorama-' + panorama;
-                            listItem.className = 'analyticsWidgetItem';
-                            listItem.appendChild(OCA.Analytics.Dashboard.buildPanoramaRow(story.name, panorama));
-                            listItem.addEventListener('click', OCA.Analytics.Dashboard.handleNavigationClicked);
-                            favoritesList.appendChild(listItem);
-                        }
-                   }
+                    for (const story of panoramaFavorites) {
+                        const listItem = document.createElement('li');
+                        listItem.id = 'analyticsWidgetItem-panorama-' + story.id;
+                        listItem.className = 'analyticsWidgetItem';
+                        listItem.appendChild(OCA.Analytics.Dashboard.buildPanoramaRow(story.name, story.id));
+                        listItem.addEventListener('click', OCA.Analytics.Dashboard.handleNavigationClicked);
+                        favoritesList.appendChild(listItem);
+                    }
                 } else {
                     favoritesList.replaceChildren(OCA.Analytics.Dashboard.buildEmptyState());
                 }
@@ -178,8 +152,8 @@ OCA.Analytics.Dashboard = {
                 if (requestId !== OCA.Analytics.Dashboard.favoritesRequestId) {
                     return;
                 }
+                let data;
                 if (xhr.status === 200) {
-                    let data;
                     try {
                         data = JSON.parse(xhr.response);
                     } catch (e) {
@@ -197,18 +171,13 @@ OCA.Analytics.Dashboard = {
                         } catch (e) {
                         }
                     }
-
-                    if (data.data?.length > 20) {
-                        data['data'] = data['data'].slice(data['data'].length - 20); //just the last 20 records for the micro charts
-                    }
-
-                    data = OCA.Analytics.Dashboard.processReceivedData(data);
-                    OCA.Analytics.Dashboard.createWidgetContent(data, requestId);
+                } else if (xhr.status === 304 && cachedData) {
+                    data = cachedData;
+                } else {
+                    return;
                 }
-                else if (xhr.status === 304 && cachedData) {
-                    let data = OCA.Analytics.Dashboard.processReceivedData(cachedData);
-                    OCA.Analytics.Dashboard.createWidgetContent(data, requestId);
-                }
+                const dashboard = OCA.Analytics.Dashboard;
+                dashboard.createWidgetContent(dashboard.processReceivedData(data), requestId);
             }
         };
         xhr.send();
@@ -226,33 +195,12 @@ OCA.Analytics.Dashboard = {
     },
 
     processReceivedData: function (data) {
-        if (!data.data?.length || Number(data.error ?? 0) !== 0) return data;
-        data.options.chartoptions = OCA.Analytics.ChartOptions.parseAndNormalize(data.options.chartoptions);
-
-        data.options.dataoptions = OCA.Analytics.Flexible.parseDataOptions(data.options.dataoptions);
-
-        const parsedFilterOptions = OCA.Analytics.ChartOptions.safeParse(data.options.filteroptions, {});
-        data.options.filteroptions = (
-            parsedFilterOptions !== null
-            && typeof parsedFilterOptions === 'object'
-            && !Array.isArray(parsedFilterOptions)
-        ) ? parsedFilterOptions : {};
-
-        const parsedTableOptions = OCA.Analytics.ChartOptions.safeParse(data.options.tableoptions, {});
-        data.options.tableoptions = (parsedTableOptions !== null && typeof parsedTableOptions === 'object') ? parsedTableOptions : {};
-
-        const processing = data.queryProcessing || {};
-        if (!processing.backendProcessed || !processing.sorting) {
-            data = OCA.Analytics.Visualization.sortDates(data);
+        const report = OCA.Analytics.Visualization.prepareReportData(data);
+        // Keep the full response in the shared cache. Only limit a microchart after grouping and sorting.
+        if (report.options.visualization !== 'table' && Array.isArray(report.data) && report.data.length > 20) {
+            report.data = report.data.slice(-20);
         }
-        if (!processing.backendProcessed || !processing.timeAggregation) {
-            data = OCA.Analytics.Visualization.applyTimeAggregation(data);
-        }
-        if (!processing.backendProcessed || !processing.topN) {
-            data = OCA.Analytics.Visualization.applyTopN(data);
-        }
-
-        return data;
+        return report;
     },
 
     createWidgetContent: function (jsondata, requestId) {
@@ -277,16 +225,23 @@ OCA.Analytics.Dashboard = {
             subheader = failed ? jsondata.error : t('analytics', 'No data found');
         }
         const widgetRow = OCA.Analytics.Dashboard.buildWidgetRow(report, reportId, subheader, data, jsondata);
+        if (widgetItem.closest('#analytics-content-intro')) {
+            const subtitle = widgetRow.querySelector('.analyticsWidgetSmall');
+            subtitle.title = subtitle.textContent;
+            const value = widgetRow.querySelector('.analyticsWidgetValue');
+            if (value) value.title = value.textContent;
+        }
         widgetItem.replaceChildren(widgetRow);
         widgetItem.addEventListener('click', OCA.Analytics.Dashboard.handleNavigationClicked);
 
         if (!data) return;
         if (type !== 'table') {
             document.getElementById('kpi' + reportId).remove();
-            let ctx = document.getElementById('myChart' + jsondata['options']['id']).getContext('2d');
-            OCA.Analytics.Visualization.buildChart(ctx, jsondata, this.getDefaultChartOptions());
-
-            //OCA.Analytics.Dashboard.buildChart(jsondata);
+            const ctx = widgetRow.querySelector('canvas').getContext('2d');
+            const visualization = OCA.Analytics.Visualization;
+            visualization.buildChart(ctx, jsondata, visualization.defaultChartOptions({
+                axes: false, legend: false, duration: 1500,
+            }));
         } else {
             document.getElementById('chartContainer' + reportId).remove();
         }
@@ -303,6 +258,9 @@ OCA.Analytics.Dashboard = {
     },
 
     buildEmptyState: function () {
+        const overview = document.getElementById('templateOverviewEmpty');
+        if (overview) return document.importNode(overview.content, true);
+
         const emptyState = document.createElement('li');
         emptyState.textContent = t('analytics', 'Add a report to the favorites to be shown here.');
         return emptyState;
@@ -403,284 +361,9 @@ OCA.Analytics.Dashboard = {
         return Number.isFinite(number) ? number.toLocaleString() : String(value ?? '');
     },
 
-    buildChart: function (jsondata) {
-
-        let ctx = document.getElementById('myChart' + jsondata['options']['id']).getContext('2d');
-
-        // store the full chart type for deriving the stacked attribute later
-        // the general chart type is used for the chart from here on
-        let chartTypeFull;
-        jsondata.options.chart === '' ? chartTypeFull = 'column' : chartTypeFull = jsondata.options.chart;
-        let chartType = chartTypeFull.replace(/St100$/, '').replace(/St$/, '');
-
-        // get the default settings for a chart
-        let chartOptions = OCA.Analytics.Dashboard.getDefaultChartOptions();
-        Chart.defaults.elements.line.borderWidth = 2;
-        Chart.defaults.elements.line.tension = 0.1;
-        Chart.defaults.elements.point.radius = 0;
-        Chart.defaults.plugins.tooltip.enabled = document.getElementById('myChart' + jsondata['options']['id']).clientHeight > 50;
-        Chart.defaults.plugins.legend.display = false;
-
-        // convert the data array
-        let [xAxisCategories, datasets] = OCA.Analytics.Flexible.isFlexible(jsondata)
-            ? OCA.Analytics.Visualization.convertDataToChartJsFormat(jsondata, chartType)
-            : OCA.Analytics.Dashboard.convertDataToChartJsFormat(jsondata.data, chartType, jsondata.options);
-
-        // do the color magic
-        let colors = OCA.Analytics.Visualization.defaultColorPalette;
-        for (let i = 0; i < datasets.length; ++i) {
-            let j = i - (Math.floor(i / colors.length) * colors.length)
-
-            // in only one dataset is being shown, create a fancy gradient fill
-            if (datasets.length === 1 && chartType !== 'column' && chartType !== 'doughnut') {
-                const [r, g, b] = OCA.Analytics.Visualization.getHexToRgb(colors[j]);
-
-                datasets[0].backgroundColor = function (context) {
-                    const chart = context.chart;
-                    const {ctx, chartArea} = chart;
-                    let gradient = ctx.createLinearGradient(0, 0, 0, chart.height);
-                    gradient.addColorStop(0, 'rgb(' + r + ',' + g + ',' + b + ')');
-                    gradient.addColorStop(1, 'rgb(' + r + ',' + g + ',' + b + ',0)');
-                    return gradient;
-                }
-                datasets[i].borderColor = colors[j];
-                Chart.defaults.elements.line.fill = true;
-            } else if (chartType === 'doughnut') {
-                // special array handling for doughnuts
-                if (jsondata.options.dataoptions !== null) {
-                    const arr = OCA.Analytics.Flexible.seriesOptions(jsondata.options.dataoptions);
-                    let index = 0;
-                    for (const obj of arr) {
-                        if (obj.backgroundColor) {
-                            colors[index] = obj.backgroundColor;
-                        }
-                        index++;
-                    }
-                }
-                datasets[i].backgroundColor = datasets[i].borderColor = colors;
-                Chart.defaults.elements.line.fill = false;
-            } else {
-                datasets[i].backgroundColor = colors[j];
-                Chart.defaults.elements.line.fill = false;
-                datasets[i].borderColor = colors[j];
-            }
-        }
-
-        // derive the stacked or the stacked-100 option and adjust the data and options
-        let stacked = chartTypeFull.endsWith('St') || chartTypeFull.endsWith('St100');
-        let stacked100 = chartTypeFull.endsWith('St100');
-        if (stacked === true) {
-            chartOptions.scales['primary'].stacked = chartOptions.scales['x'].stacked = true;
-        }
-        if (stacked100 === true) {
-            datasets = OCA.Analytics.Report.calculateStacked100(datasets);
-            chartOptions.scales['primary'].max = 100;
-        }
-
-        // overwrite some default chart options depending on the chart type
-        if (chartType === 'datetime') {
-            chartOptions.scales['x'].type = 'time';
-            chartOptions.scales['x'].distribution = 'linear';
-        } else if (chartType === 'area') {
-            chartOptions.scales['x'].type = 'time';
-            chartOptions.scales['x'].distribution = 'linear';
-            chartOptions.scales['primary'].stacked = true;
-            chartOptions.scales['x'].stacked = false; // area does not work otherwise
-            Chart.defaults.elements.line.fill = true;
-        } else if (chartType === 'doughnut') {
-            chartOptions.scales['x'].display = false;
-            chartOptions.scales['primary'].display = chartOptions.scales['primary'].grid.display = false;
-            chartOptions.scales['secondary'].display = chartOptions.scales['secondary'].grid.display = false;
-            chartOptions.circumference = 180;
-            chartOptions.rotation = -90;
-            datasets[0]['borderWidth'] = 0;
-        }
-
-        // the user can add/overwrite chart options
-        // the user can put the options in array-format into the report definition
-        // these are merged with the standard report settings
-        // e.g. the display unit for the x-axis can be overwritten '{"scales": {"x": {"time": {"unit" : "month"}}}}'
-        // e.g. add a secondary y-axis '{"scales": {"yAxes": [{},{"id":"B","position":"right"}]}}'
-        chartOptions = OCA.Analytics.ChartOptions.compose(
-            chartOptions,
-            jsondata.options.chartoptions,
-            OCA.Analytics.Flexible.seriesOptions(jsondata.options.dataoptions)
-        );
-
-        // never show any axis in the dashboard
-        chartOptions.scales['secondary'].display = false;
-        chartOptions.scales['primary'].display = false;
-
-        // the user can modify dataset/series settings
-        // these are merged with the data array coming from the backend
-        // e.g. assign one series to the secondary y-axis: '[{"yAxisID":"B"},{},{"yAxisID":"B"},{}]'
-        //let userDatasetOptions = document.getElementById('userDatasetOptions').value;
-        let userDatasetOptions = OCA.Analytics.Flexible.seriesOptions(jsondata.options.dataoptions);
-        if (Array.isArray(userDatasetOptions) && userDatasetOptions.length !== 0 && chartType !== 'doughnut') {
-            datasets = cloner.deep.merge({}, datasets);
-            datasets = cloner.deep.merge(datasets, userDatasetOptions);
-            datasets = Object.values(datasets);
-        }
-
-        let myChart = new Chart(ctx, {
-            type: OCA.Analytics.chartTypeMapping[chartType],
-            data: {
-                labels: xAxisCategories,
-                datasets: datasets
-            },
-            options: chartOptions,
-        });
-    },
-
-    getDefaultChartOptions: function () {
-        return {
-            bezierCurve: false, //remove curves from your plot
-            scaleShowLabels: false, //remove labels
-            pointDot: false, //remove the points markers
-            scaleShowGridLines: false, //set to false to remove the grids background
-            maintainAspectRatio: false,
-            responsive: true,
-            scales: {
-                'primary': {
-                    stacked: false,
-                    position: 'left',
-                    display: false,
-                    grid: {
-                        display: false,
-                    },
-                },
-                'secondary': {
-                    stacked: false,
-                    position: 'right',
-                    display: false,
-                    grid: {
-                        display: false,
-                    },
-                },
-                'x': {
-                    type: 'category',
-                    distribution: 'linear',
-                    grid: {
-                        display: false
-                    },
-                    display: false,
-                },
-            },
-            animation: {
-                duration: 1500 // general animation time
-            },
-            interaction: {
-                mode: 'x',
-                intersect: false,
-            },
-            plugins: {
-                legend: {
-                    display: false,
-                },
-                tooltip: OCA.Analytics.Visualization.getSharedTooltipOptions(),
-                datalabels: {
-                    display: false,
-                    formatter: (value, ctx) => {
-                        let sum = 0;
-                        let dataArr = ctx.chart.data.datasets[0].data;
-                        dataArr.map(data => {
-                            sum += data;
-                        });
-                        value = (value * 100 / sum).toFixed(0);
-                        if (value > 5) {
-                            return value + "%";
-                        } else {
-                            return '';
-                        }
-                    },
-                }
-            },
-        };
-    },
-
-    convertDataToChartJsFormat: function (data, chartType, options) {
-        const isTopGrouping = options?.filteroptions?.group?.type === 'top';
-        let datasets = [], xAxisCategories = [];
-        let datasetCounter = 0;
-        const guiState = OCA.Analytics.ChartOptions.getGuiState(options?.chartoptions);
-        const dataModel = guiState.model;
-
-        if (dataModel === 'accountModel') {
-            const header = data.header.slice(1);
-            const rows = data.data;
-            xAxisCategories = header;
-            rows.forEach(row => {
-                const label = row[0];
-                const dataPoints = row.slice(1).map((value, index) => ({x: xAxisCategories[index], y: value}));
-                datasets.push({label: label, data: dataPoints});
-            });
-        } else if (dataModel === 'timeSeriesModel') {
-            const header = data.header.slice(1);
-            const rows = data.data;
-            xAxisCategories = rows.map(r => r[0]);
-            header.forEach((seriesName, index) => {
-                const dataset = {label: seriesName, data: [], hidden: datasetCounter >= 4 && !isTopGrouping};
-                rows.forEach(row => {
-                    dataset.data.push({x: row[0], y: parseFloat(row[index + 1])});
-                });
-                datasets.push(dataset);
-                datasetCounter++;
-            });
-        } else {
-            const labelMap = new Map();
-            const existingCategories = new Set();
-            data.forEach((row) => {
-                let dataSeriesColumn, characteristicColumn, value;
-                if (row.length >= 3) {
-                    [dataSeriesColumn, characteristicColumn, value] = row.slice(-3);
-                } else if (row.length === 2) {
-                    [characteristicColumn, value] = row;
-                    dataSeriesColumn = '';
-                }
-
-                if (!existingCategories.has(characteristicColumn)) {
-                    existingCategories.add(characteristicColumn);
-                    xAxisCategories.push(characteristicColumn);
-                }
-
-                if (!labelMap.has(dataSeriesColumn)) {
-                    labelMap.set(dataSeriesColumn, {
-                        ...(chartType !== 'doughnut' && {label: dataSeriesColumn || undefined}),
-                        data: [],
-                        hidden: datasetCounter >= 4 && !isTopGrouping
-                    });
-                    datasetCounter++;
-                }
-
-                const dataset = labelMap.get(dataSeriesColumn);
-                if (chartType === 'doughnut') {
-                    dataset.data.push(parseFloat(value));
-                } else {
-                    dataset.data.push({x: characteristicColumn, y: parseFloat(value)});
-                }
-            });
-            datasets = Array.from(labelMap.values());
-        }
-
-        if (chartType === 'doughnut') {
-            datasets = [{data: datasets.flatMap(d => d.data)}];
-        }
-
-        return [xAxisCategories, datasets];
-    },
-
     handleNavigationClicked: function (evt) {
-        if (typeof OCA.Dashboard !== 'object') {
-            evt.preventDefault();
-            history.pushState(null, '', evt.target.href);
-        }
-
-        let liId = evt.target.closest('a').parentElement.id;
-        let itemType = liId.includes('panorama') ? 'panorama' : 'report';
-        let id = liId.replace('analyticsWidgetItem-' + itemType + '-', '');
-        let selector = '#navigationDatasets [data-id="' + id + '"][data-item_type="' + itemType + '"]';
-        if (document.querySelector(selector) !== null) {
-            document.querySelector(selector).click();
-        }
+        // The standalone Nextcloud dashboard follows the widget link directly.
+        const [, type, id] = evt.currentTarget.id.split('-');
+        OCA.Analytics.Overview?.openItem(evt, type, id);
     },
 }

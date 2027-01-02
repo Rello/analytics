@@ -45,6 +45,7 @@ class AdminUsageController extends Controller {
 			$sources[] = [
 				'id' => $id,
 				'name' => $inventory[$id]['name'] ?? null,
+				'icon' => $inventory[$id]['icon'] ?? null,
 				'live' => $reports[$id] ?? 0,
 				'imports' => $imports[$id]['imports'] ?? 0,
 				'scheduled' => $imports[$id]['scheduled'] ?? 0,

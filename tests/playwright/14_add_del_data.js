@@ -72,6 +72,14 @@ async function previewDelete(page) {
     const {reportId} = await createReportFixture(page, reportName, {seed: false});
     await openReportDataTab(page, reportName);
 
+    steps.push('insert a dimension variable without changing the measure');
+    await page.locator('#DataDimension1 + button').click();
+    const variables = page.locator('.analyticsVariables:visible');
+    assert.equal(await variables.getByText('%owner%').count(), 0);
+    await variables.getByText('%now%', {exact: true}).click();
+    assert.equal(await page.locator('#DataDimension1').inputValue(), '%now%');
+    assert.equal(await page.locator('#DataValue').inputValue(), '');
+
     steps.push('insert sidebar data rows');
     for (const [dimension1, dimension2, value] of seededRows) {
       await addReportDataRow(page, dimension1, dimension2, String(value));

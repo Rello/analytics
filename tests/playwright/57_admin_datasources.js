@@ -17,7 +17,6 @@ const endpoint = config.baseUrl + 'admin/datasources';
 async function openPicker(page) {
     await page.locator('#newReportButton').click();
     await page.locator('#newMenuReport').click();
-    await page.locator('#wizardNewTemplateOwnReport').click();
     await page.locator('#wizardNext').click();
     await page.locator('#wizardNewTypeRealtime').click();
     await page.locator('#wizardNewDatasource option[value="4"]').waitFor({state: 'attached'});
@@ -50,7 +49,12 @@ async function save(ui) {
         const read = async () => (await admin.request.get(endpoint, {headers: adminHeaders})).json();
         const initial = await read();
         assert.deepEqual(initial.legacy, [3]);
-        assert.equal(initial.sources.find(s => s.id === 3).allowed, false);
+        const github = initial.sources.find(source => source.id === 3);
+        assert.equal(github.allowed, false);
+        assert.ok(github.icon.endsWith('/img/datasources/github.svg'));
+        const restricted = await fixtureApi(user, 'datasource/own');
+        assert.ok(!restricted.icons[3]);
+        assert.deepEqual(Object.keys(restricted.icons), Object.keys(restricted.datasources));
         assert.equal((await user.request.get(endpoint, {headers})).status(), 403);
         assert.equal((await user.request.put(endpoint, {headers, data: all})).status(), 403);
         assert.equal((await admin.request.put(endpoint, {data: all})).status(), 412);
@@ -60,10 +64,15 @@ async function save(ui) {
         await admin.goto(new URL('/settings/admin/analytics', config.baseUrl).href);
         const ui = admin.locator('#analytics-admin-datasources');
         await ui.locator('form').waitFor();
+        assert.equal(await admin.evaluate(source => OCA.Analytics.Datasource.getIcon(source), github), github.icon);
         const count = ui.locator('#analytics-count');
         const options = ui.locator('#analytics-review-options');
         const total = initial.sources.length;
         assert.ok(await options.isVisible());
+        assert.equal(await options.locator('label .analyticsDatasourceIcon[aria-hidden="true"]').count(), total);
+        const githubLabel = options.locator('label[for="analytics-source-3"]');
+        assert.equal(await githubLabel.textContent(), github.name);
+        assert.ok((await githubLabel.locator('.analyticsDatasourceIcon').evaluate(el => getComputedStyle(el).maskImage)).includes(github.icon));
         assert.equal(await count.innerText(), (total - 1) + ' of ' + total + ' selected');
         await admin.setViewportSize({width: 320, height: 720});
         assert.ok(await ui.evaluate(section => section.scrollWidth <= section.clientWidth));
@@ -84,7 +93,15 @@ async function save(ui) {
         assert.ok(await ui.locator('#analytics-all').isChecked());
         assert.ok(await options.isHidden());
         await createCapture(admin, config)('enable_all');
-        assert.ok((await fixtureApi(user, 'datasource/own')).datasources[3]);
+        const enabled = await fixtureApi(user, 'datasource/own');
+        assert.ok(enabled.datasources[3]);
+        assert.equal(enabled.icons[3], github.icon);
+        for (const path of Object.values(enabled.icons)) {
+            assert.ok(path.includes('/img/datasources/'), path);
+            const image = await user.request.get(new URL(path, config.baseUrl).href);
+            assert.equal(image.status(), 200, path);
+            assert.match(image.headers()['content-type'], /^image\/svg\+xml/);
+        }
 
         const {reportId, datasetId} = await createReportFixture(user, 'Stored', {seed: true});
         const stored = await fixtureApi(user, 'data/' + reportId);
@@ -113,8 +130,10 @@ async function save(ui) {
         const loads = () => fixtureApi(user, 'dataload?datasetId=' + datasetId);
         const before = await loads();
         assert.equal(before.dataloads[0].schedule, 'h');
+        await user.locator('#overviewButton').click();
         const picker = await openPicker(user);
         assert.equal(await picker.count(), 1);
+        assert.equal(await user.evaluate(() => OCA.Analytics.Datasource.getIcon(3)), github.icon);
         await user.locator('#wizardNewDatasource').selectOption('1');
         await user.locator('#dataSourceOptions #link').fill('/' + filename);
 
@@ -122,7 +141,7 @@ async function save(ui) {
         assert.ok(await options.isVisible());
         assert.equal(await ui.locator('#analytics-sources input:enabled:checked').count(), total);
         assert.equal(await count.innerText(), total + ' of ' + total + ' selected');
-        await ui.locator('label[for="analytics-source-1"]').click();
+        await ui.locator('label[for="analytics-source-1"] .analyticsDatasourceIcon').click();
         await ui.locator('label[for="analytics-all"]').click();
         assert.ok(await options.isHidden());
         await ui.locator('label[for="analytics-review"]').click();
@@ -162,7 +181,7 @@ async function save(ui) {
         await openDataloadEntry(user, id);
         assert.equal(await user.locator('#dataloadSchedule').isDisabled(), true);
         assert.equal(await user.locator('#dataloadSchedule').inputValue(), 'h');
-        await user.locator('#dataloadExecuteButton').click();
+        await user.locator('.dataloadItem:has([aria-expanded=true]) .dataloadTest').click();
         await user.locator('#analyticsDialogContainer [role="alert"]').filter({hasText: restriction}).waitFor();
         await admin.reload();
         await ui.locator('form').waitFor();

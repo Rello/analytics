@@ -11,13 +11,15 @@
 'use strict';
 
 document.addEventListener('DOMContentLoaded', function () {
+    // Registered providers can arrive after the built-in sources and the job list.
+    document.addEventListener('analytics:registeredDatasourcesLoaded', () => {
+        if (OCA.Analytics.currentContentType !== 'dataset') return;
+        OCA.Analytics.Dataset.Dataload.refreshSources();
+    });
+
     // register handlers for the navigation bar
     OCA.Analytics.registerHandler('create', 'dataset', function () {
-        OCA.Analytics.Wizard.sildeArray = [
-            ['', ''],
-            ['wizardDatasetGeneral', OCA.Analytics.Dataset.Dataset.wizard],
-        ];
-        OCA.Analytics.Wizard.show();
+        OCA.Analytics.Dataset.Dataset.wizard();
     });
 
     OCA.Analytics.registerHandler('navigationClicked', 'dataset', function (event) {
@@ -52,10 +54,11 @@ Object.assign(OCA.Analytics.Dataset = {
     handleNavigationClicked: function (evt) {
         OCA.Analytics.Sidebar.close();
         OCA.Analytics.Visualization.showContentByType('dataset');
-        OCA.Analytics.Visualization.hideElement('menuBar');
+        document.getElementById('menuBar').classList.add('analytics-mobile-navigation-only');
 
         let navigationItem = evt.target;
         if (navigationItem.dataset.id === undefined) navigationItem = evt.target.closest('div');
+        document.getElementById('datasetTitle').textContent = navigationItem.dataset.name;
         OCA.Analytics.currentDataset = navigationItem.dataset.id;
         OCA.Analytics.currentDatasetType = navigationItem.dataset.type;
         OCA.Analytics.currentContentType = 'dataset';
@@ -97,7 +100,7 @@ Object.assign(OCA.Analytics.Dataset = {
             class: 'tabContainerDataload',
             tabindex: '2',
             name: t('analytics', 'Automation'),
-            action: OCA.Analytics.Dataset.Dataload.tabContainerDataload,
+            action: () => OCA.Analytics.Dataset.Dataload.tabContainerDataload(),
         });
 
         let items = Object.values(OCA.Analytics.Dataset.sidebar_tabs);
@@ -262,13 +265,17 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
         }
     },
 
-    tabContainerDataload: function () {
+    tabContainerDataload: function (createdId = null) {
+        const loads = OCA.Analytics.Dataset.Dataload;
+        const panel = document.getElementById('tabContainerDataload');
         const datasetId = OCA.Analytics.currentDataset;
 
         OCA.Analytics.Dataset.resetView();
-        document.getElementById('tabHeaderDataload').classList.add('selected');
+        OCA.Analytics.Dataset.selectTab('tabHeaderDataload');
         OCA.Analytics.Visualization.showElement('tabContainerDataload');
-        document.getElementById('tabContainerDataload').innerHTML = '<div style="text-align:center; padding-top:100px" class="get-metadata icon-loading"></div>';
+        const loading = document.createElement('div');
+        loading.className = 'get-metadata icon-loading';
+        panel.replaceChildren(loading);
 
         if (parseInt(OCA.Analytics.currentDatasetType) !== OCA.Analytics.TYPE_INTERNAL_DB) {
             let message = '<div style="margin-left: 2em;" class="get-metadata"><p>' + t('analytics', 'Data maintenance is not possible for this type of report') + '</p></div>';
@@ -288,62 +295,77 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
                 method: 'GET', headers: OCA.Analytics.headers()
             }, t('analytics', 'Failed to load dataset')),
         ])
-            .then(([data, descriptor]) => {
-                OCA.Analytics.Dataset.Dataload.datasetDescriptor = descriptor;
-                // clone the DOM template
-                let table = document.importNode(document.getElementById('templateDataload').content, true);
-                table.id = 'tableDataload';
-                document.getElementById('tabContainerDataload').innerHTML = '';
-                document.getElementById('tabContainerDataload').appendChild(table);
-                document.getElementById('createDataloadButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleCreateButton);
-                document.getElementById('createDataDeletionButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleCreateDataDeletionButton);
-                document.getElementById('dataLoadList').innerHTML = '';
-                document.getElementById('dataDeleteList').innerHTML = '';
-
-                OCA.Analytics.Dataset.Dataload.dataloadArray = [];
-
-                // list all available data loads for dataset
-                for (let dataload of data['dataloads']) {
-                    if (parseInt(dataload['datasource']) === 0) {
-                        document.getElementById('dataDeleteList').appendChild(OCA.Analytics.Dataset.Dataload.buildDataloadRow(dataload));
-                    } else {
-                        document.getElementById('dataLoadList').appendChild(OCA.Analytics.Dataset.Dataload.buildDataloadRow(dataload));
-                    }
-                    // keys need to be int; some instances deliver strings from the backend
-                    dataload['dataset'] = parseInt(dataload['dataset']);
-                    dataload['datasource'] = parseInt(dataload['datasource']);
-                    dataload['id'] = parseInt(dataload['id']);
-                    // store reulable array
-                    OCA.Analytics.Dataset.Dataload.dataloadArray.push(dataload);
+            .then(async ([data, descriptor]) => {
+                if (!loading.isConnected) return;
+                loads.datasetDescriptor = descriptor;
+                panel.replaceChildren(document.importNode(document.getElementById('templateDataload').content, true));
+                const picker = document.getElementById('datasourceSelect');
+                picker.addEventListener('change', () => { picker.dataset.typeId = picker.value; });
+                const create = document.getElementById('dataloadCreate');
+                const toggle = document.getElementById('newAutomation');
+                if (!data.dataloads.length) {
+                    create.hidden = false;
+                    toggle.setAttribute('aria-expanded', 'true');
                 }
-                if (OCA.Analytics.Dataset.Dataload.dataloadArray.length === 0) {
-                    document.getElementById('dataLoadList').innerHTML = '<span class="userGuidance">'
-                        + t('analytics', 'Choose a data source from the dropdown and press "+"')
-                        + '</span><br>';
-                } else {
-                    document.getElementById('dataloadDetailItems').innerHTML = '<span class="userGuidance">'
-                        + t('analytics', 'Choose a data load from the list to change its settings')
-                        + '</span>';
+                toggle.addEventListener('click', () => {
+                    create.hidden = !create.hidden;
+                    toggle.setAttribute('aria-expanded', String(!create.hidden));
+                    if (!create.hidden) picker.focus();
+                });
+                document.getElementById('createDataloadButton').addEventListener('click', loads.handleCreateButton);
+                document.getElementById('createDataDeletionButton').addEventListener('click', () => loads.createDataload(0));
+                // Deletion filters work even while the source catalogue is loading.
+                OCA.Analytics.datasources = {datasources: {}, options: {}, icons: {}, reportTemplates: {}};
+                const sources = OCA.Analytics.Datasource.buildDropdown('datasourceSelect');
+                loads.dataloadArray = data.dataloads;
+                const loadList = document.getElementById('dataLoadList');
+                const deleteList = document.getElementById('dataDeleteList');
+                for (const job of loads.dataloadArray) {
+                    job.id = Number(job.id);
+                    job.dataset = Number(job.dataset);
+                    job.datasource = Number(job.datasource);
+                    const row = loads.buildDataloadRow(job);
+                    (job.datasource === 0 ? deleteList : loadList).append(row);
                 }
-
-                let dataLoadCreated = document.getElementById('app-sidebar').dataset.dataLoadCreated;
-                if (dataLoadCreated !== 'null' && typeof (dataLoadCreated) !== 'undefined') {
-                    OCA.Analytics.Dataset.Dataload.buildDataloadOptions(null, dataLoadCreated);
+                document.getElementById('dataloadDeletions').hidden = !deleteList.childElementCount;
+                if (!loadList.childElementCount) {
+                    loadList.textContent = t('analytics', 'No data loads yet');
                 }
-                document.getElementById('app-sidebar').dataset.dataLoadCreated = null;
-
-                // list all available data sources
-                OCA.Analytics.Datasource.buildDropdown('datasourceSelect');
-
-                // write dimension structure to data source array [0] in case it is required for a deletion job later
-                //OCA.Analytics.Dataset.Dataload.updateDatasourceDeletionOption();
+                if (createdId) {
+                    const row = panel.querySelector('.dataloadItem[data-dataload-id="' + Number(createdId) + '"]');
+                    row?.querySelector('.dataloadToggle').click();
+                    row?.querySelector('#dataloadName')?.focus();
+                }
+                try {
+                    if (!await sources) return;
+                } catch {
+                    if (!picker.isConnected) return;
+                    OCA.Analytics.Datasource.registeredDatasourceLoading = false;
+                    picker.replaceChildren(new Option(t('analytics', 'Could not load data sources'), ''));
+                    picker.disabled = true;
+                    document.getElementById('createDataloadButton').disabled = true;
+                    OCA.Analytics.Notification.notification('error', t('analytics', 'Could not load data sources'));
+                }
+                loads.refreshSources();
             })
             .catch(error => {
-                document.getElementById('tabContainerDataload').innerHTML = '<div style="margin-left: 2em;" class="get-metadata"><p>'
-                    + t('analytics', 'Failed to load data loads')
-                    + '</p></div>';
-                OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to load data loads'));
+                if (!panel.isConnected || panel.hidden || OCA.Analytics.currentDataset !== datasetId) return;
+                panel.textContent = loads.getRequestErrorMessage(error, t('analytics', 'Failed to load data loads'));
             });
+    },
+
+    refreshSources: function () {
+        const loads = OCA.Analytics.Dataset.Dataload;
+        for (const row of document.querySelectorAll('.dataloadItem[data-dataload-id]')) {
+            const job = loads.dataloadArray.find(item => item.id === Number(row.dataset.dataloadId));
+            if (!job || job.datasource === 0) continue;
+            loads.updateRow(row, job);
+            if (row.querySelector('#dataloadDetail:not([hidden]) #dataloadName:disabled') && OCA.Analytics.datasources.options[job.datasource]) {
+                const focused = row.contains(document.activeElement);
+                loads.buildDataloadOptions(row, job);
+                if (focused) row.querySelector('#dataloadName').focus();
+            }
+        }
     },
 
     updateDatasourceDeletionOption: function () {
@@ -355,13 +377,10 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
             optionSelectOptions = optionSelectOptions + Object.keys(OCA.Analytics.Filter.optionTextsArray)[i] + '-' + Object.values(OCA.Analytics.Filter.optionTextsArray)[i] + '/';
         }
 
-        const datasetId = OCA.Analytics.currentDataset;
-        let dataset = OCA.Analytics.datasets.find(x => parseInt(x.id) === parseInt(datasetId));
-
         const descriptor = OCA.Analytics.Dataset.Dataload.datasetDescriptor;
         const dimensionPlaceholder = OCA.Analytics.Flexible.isFlexible(descriptor)
             ? OCA.Analytics.Flexible.dimensions(descriptor).map(column => column.ref + '-' + column.name).join('/')
-            : 'dimension1-' + dataset['dimension1'] + '/' + 'dimension2-' + dataset['dimension2'];
+            : 'dimension1-' + descriptor.dimension1 + '/dimension2-' + descriptor.dimension2;
         let datasetOptions = [];
         datasetOptions.push({
             id: 'filterDimension',
@@ -379,81 +398,125 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
         OCA.Analytics.datasources.options[0] = datasetOptions;
     },
 
-    buildDataloadRow: function (dataload) {
-        let item = document.createElement('div');
-        item.classList.add('dataloadItem');
-
-        let typeINT = parseInt(dataload['datasource']);
-        let typeIcon;
-        if (typeINT === OCA.Analytics.TYPE_INTERNAL_FILE || typeINT === OCA.Analytics.TYPE_SPREADSHEET) {
-            typeIcon = 'icon-file';
-        } else if (typeINT === OCA.Analytics.TYPE_INTERNAL_DB) {
-            typeIcon = 'icon-projects';
-        } else {
-            typeIcon = 'icon-external';
-        }
-        let a = document.createElement('a');
-        a.classList.add(typeIcon);
-        a.innerText = dataload['name'];
-        a.dataset.dataloadId = parseInt(dataload['id']);
-        a.dataset.datasourceId = parseInt(dataload['datasource']);
-        a.addEventListener('click', OCA.Analytics.Dataset.Dataload.handleDataloadSelect);
-        item.appendChild(a);
-        return item;
+    buildDataloadRow: function (job) {
+        const loads = OCA.Analytics.Dataset.Dataload;
+        const row = document.getElementById('templateDataloadRow').content.firstElementChild.cloneNode(true);
+        row.dataset.dataloadId = job.id;
+        const toggle = row.querySelector('.dataloadToggle');
+        const title = row.querySelector('.dataloadTitle');
+        title.id = 'dataloadTitle-' + job.id;
+        const actions = row.querySelector('.dataloadActions');
+        actions.setAttribute('role', 'group');
+        actions.setAttribute('aria-labelledby', title.id);
+        loads.updateRow(row, job);
+        toggle.addEventListener('click', () => {
+            if (toggle.getAttribute('aria-expanded') === 'true') {
+                loads.closeEditor();
+            } else {
+                loads.buildDataloadOptions(row, job);
+            }
+        });
+        row.querySelector('.dataloadTest').addEventListener('click', () => {
+            if (loads.canRun(row)) loads.executeDataload(job, 'simulate');
+        });
+        row.querySelector('.dataloadRun').addEventListener('click', () => {
+            if (loads.canRun(row)) loads.confirmRun(job);
+        });
+        return row;
     },
 
-    handleDataloadSelect: function (evt) {
-        OCA.Analytics.Dataset.Dataload.buildDataloadOptions(evt);
+    updateRow: function (row, job) {
+        const icon = row.querySelector('.dataloadIcon');
+        const source = row.querySelector('.dataloadSource');
+        if (job.datasource === 0) {
+            icon.classList.add('icon-delete');
+            source.textContent = t('analytics', 'Data deletion');
+        } else {
+            icon.replaceChildren(OCA.Analytics.Datasource.createIcon(job.datasource));
+            source.textContent = OCA.Analytics.datasources.datasources[job.datasource]
+                ?? (OCA.Analytics.Datasource.registeredDatasourceLoading
+                    ? t('analytics', 'Loading') : t('analytics', 'The selected data source is unavailable'));
+        }
+        row.querySelector('.dataloadTitle').textContent = job.name;
+        const options = document.getElementById('dataloadSchedule').options;
+        const frequency = Array.from(options).find(option => option.value === (job.schedule || ''));
+        row.querySelector('.dataloadScheduleLabel').textContent = frequency?.textContent ?? job.schedule;
     },
 
-    buildDataloadOptions: function (evt, id = null) {
-        // write dimension structure to data source array [0] in case it is required for a deletion job later
-        OCA.Analytics.Dataset.Dataload.updateDatasourceDeletionOption();
+    closeEditor: function () {
+        const detail = document.getElementById('dataloadDetail');
+        if (detail.hidden) return;
+        const toggle = detail.parentElement.querySelector('.dataloadToggle');
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.removeAttribute('aria-controls');
+        detail.hidden = true;
+        delete detail.dataset.dataloadId;
+        document.getElementById('dataloadDetailItems').replaceChildren();
+    },
 
-        let dataload;
-        if (id === null) {
-            dataload = OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => parseInt(x.id) === parseInt(evt.target.dataset.dataloadId));
-        } else {
-            dataload = OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => parseInt(x.id) === parseInt(id));
-        }
+    buildDataloadFields: function (datasource) {
+        const more = document.getElementById('templateDataloadMore').content.firstElementChild.cloneNode(true);
+        if (!OCA.Analytics.datasources.options[datasource]) return more;
 
-        document.getElementById('dataloadDetail').dataset.dataloadId = dataload['id'];
-        document.getElementById('dataloadName').value = dataload['name'];
+        const advanced = more.querySelector('.datasetFields');
+        const summary = more.querySelector('summary').textContent;
+        const form = OCA.Analytics.Datasource.buildDatasourceRelatedForm(datasource, false, {
+            stacked: true,
+            sectionContainer({name}) {
+                if (name && name !== summary) {
+                    const title = document.createElement('h4');
+                    title.textContent = name;
+                    advanced.append(title);
+                }
+                return advanced;
+            },
+        });
+        // Keep collapsed fields inside the form so the source pickers can read them.
+        form.append(more);
+        return form;
+    },
+
+    buildDataloadOptions: function (row, dataload) {
+        const loads = OCA.Analytics.Dataset.Dataload;
+        loads.closeEditor();
+        if (dataload.datasource === 0) loads.updateDatasourceDeletionOption();
+        // Keep a single instance of the shared datasource fields and their IDs.
+        const detail = document.getElementById('dataloadDetail');
+        row.append(detail);
+        detail.dataset.dataloadId = dataload.id;
+        detail.hidden = false;
+        const toggle = row.querySelector('.dataloadToggle');
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.setAttribute('aria-controls', detail.id);
+        document.getElementById('dataloadCancelButton').onclick = () => {
+            loads.closeEditor();
+            toggle.focus();
+        };
+        document.getElementById('dataloadName').value = dataload.name;
         const unavailable = !OCA.Analytics.datasources.options[dataload.datasource];
-        document.getElementById('dataloadType').innerText = dataload.datasource === 0
-            ? t('analytics', 'Data deletion')
-            : OCA.Analytics.datasources.datasources[dataload.datasource] ?? t('analytics', 'The selected data source is unavailable');
+        const items = detail.querySelector('#dataloadDetailItems');
+        items.append(loads.buildDataloadFields(dataload.datasource));
         for (const control of ['dataloadName', 'dataloadSchedule', 'dataloadUpdateButton', 'dataloadCopyButton']) {
             document.getElementById(control).disabled = unavailable;
         }
-        OCA.Analytics.Visualization.showElement('dataloadDetailHeader');
-        OCA.Analytics.Visualization.showElement('dataloadDetailButtons');
-        OCA.Analytics.Visualization.showElement('dataloadDetailDelete');
+        document.getElementById('dataloadDetailDelete').hidden = unavailable || dataload.datasource === 0;
         document.getElementById('dataloadUpdateButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleUpdateButton);
         document.getElementById('dataloadDeleteButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleDeleteButton);
         document.getElementById('dataloadCopyButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleCopyButton);
-        document.getElementById('dataloadSchedule').value = dataload['schedule'];
-        document.getElementById('dataloadSchedule').addEventListener('change', OCA.Analytics.Dataset.Dataload.updateDataload);
+        document.getElementById('dataloadSchedule').value = dataload.schedule || '';
         document.getElementById('dataloadOCC').innerText = 'occ analytics:load ' + dataload['id'];
 
-        // Keep manual execution available so the server can explain a restriction.
-        OCA.Analytics.Visualization.showElement('dataloadRun');
-        document.getElementById('dataloadExecuteButton').addEventListener('click', OCA.Analytics.Dataset.Dataload.handleExecuteButton);
-        document.getElementById('dataloadDetailItems').innerHTML = '';
         // This select survives a job change. Loads without a delete option must append.
         document.getElementById('delete').value = 'false';
-        if (unavailable) {
-            OCA.Analytics.Visualization.hideElement('dataloadDetailDelete');
-            return;
-        }
-        document.getElementById('dataloadDetailItems').appendChild(OCA.Analytics.Datasource.buildDatasourceRelatedForm(dataload['datasource']));
+        if (unavailable) return;
 
-        if (OCA.Analytics.Flexible.isFlexible(OCA.Analytics.Dataset.Dataload.datasetDescriptor)
-            && Number(dataload['datasource']) !== 0) {
+        if (Number(dataload.datasource) === 0) {
+            OCA.Analytics.Variables.filter(detail.querySelector('#filterValue'));
+        } else if (OCA.Analytics.Flexible.isFlexible(OCA.Analytics.Dataset.Dataload.datasetDescriptor)) {
             const mapping = OCA.Analytics.Flexible.parseMapping(dataload.storage_mapping);
             const mappingContainer = document.createElement('div');
             mappingContainer.id = 'flexibleDataloadMapping';
-            document.getElementById('dataloadDetailItems').appendChild(mappingContainer);
+            items.append(mappingContainer);
             OCA.Analytics.Dataset.Dataload.sourceHeader = Array.isArray(mapping?.sourceHeader) ? mapping.sourceHeader : [];
             OCA.Analytics.Flexible.renderMappingEditor(
                 mappingContainer,
@@ -463,72 +526,31 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
             );
         }
 
-        // set the options for a data source
-        let fieldValues = OCA.Analytics.Dataset.Dataload.parseOptions(dataload['option']);
-        for (let fieldValue in fieldValues) {
-            const field = document.getElementById(fieldValue);
-            if (field) {
-                const value = OCA.Analytics.Dataset.Dataload.decodeEscapedHtml(fieldValues[fieldValue]);
-                if (field.dataset.type === 'sheetPicker') {
-                    field.dataset.pendingValue = value;
-                } else {
-                    field.value = value;
-                }
-            }
-        }
-        const sheetPicker = document.querySelector('#dataloadDetailItems [data-type="sheetPicker"]');
-        if (sheetPicker) OCA.Analytics.Datasource.loadSheetOptions(sheetPicker);
-
-        if (dataload['datasource'] === 0) {
-            // this is a deletion job
-            OCA.Analytics.Visualization.hideElement('dataloadDetailDelete');
-        }
+        OCA.Analytics.Datasource.fillOptions(detail, loads.parseOptions(dataload.option));
+        loads.savedDraft = JSON.stringify(loads.readDraft(detail));
     },
 
     handleCreateButton: function () {
         if (document.getElementById('datasourceSelect').value === '') {
             OCA.Analytics.Notification.notification('error', t('analytics', 'Please select data source'));
         } else {
-            OCA.Analytics.Dataset.Dataload.createDataload();
+            OCA.Analytics.Dataset.Dataload.createDataload(document.getElementById('datasourceSelect').value);
         }
     },
 
-    createDataload: function () {
+    createDataload: function (datasourceId) {
+        const picker = document.getElementById('datasourceSelect');
         let requestUrl = OC.generateUrl('apps/analytics/dataload');
         OCA.Analytics.Dataset.Dataload.fetchJson(requestUrl, {
             method: 'POST',
             headers: OCA.Analytics.headers(),
             body: JSON.stringify({
                 datasetId: parseInt(OCA.Analytics.currentDataset),
-                datasourceId: document.getElementById('datasourceSelect').value,
+                datasourceId,
             })
         }, t('analytics', 'Failed to create data load'))
             .then(data => {
-                document.getElementById('app-sidebar').dataset.dataLoadCreated = data.id;
-                document.querySelector('.tabHeader.selected').click();
-            })
-            .catch(error => {
-                OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to create data load'));
-            });
-    },
-
-    handleCreateDataDeletionButton: function () {
-        OCA.Analytics.Dataset.Dataload.createDataDelete();
-    },
-
-    createDataDelete: function () {
-        let requestUrl = OC.generateUrl('apps/analytics/dataload');
-        OCA.Analytics.Dataset.Dataload.fetchJson(requestUrl, {
-            method: 'POST',
-            headers: OCA.Analytics.headers(),
-            body: JSON.stringify({
-                datasetId: parseInt(OCA.Analytics.currentDataset),
-                datasourceId: 0,
-            })
-        }, t('analytics', 'Failed to create data load'))
-            .then(data => {
-                document.getElementById('app-sidebar').dataset.dataLoadCreated = data.id;
-                document.querySelector('.tabHeader.selected').click();
+                if (picker.isConnected) OCA.Analytics.Dataset.Dataload.tabContainerDataload(data.id);
             })
             .catch(error => {
                 OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to create data load'));
@@ -539,55 +561,60 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
         OCA.Analytics.Dataset.Dataload.updateDataload();
     },
 
-    updateDataload: function (notify = true) {
-        const dataloadId = parseInt(document.getElementById('dataloadDetail').dataset.dataloadId);
-        const job = OCA.Analytics.Dataset.Dataload.dataloadArray.find(item => item.id === dataloadId);
-        const row = document.querySelector('.dataloadItem a[data-dataload-id="' + dataloadId + '"]');
-        let option = {};
-
-        // loop all dynamic options of the selected data source
-        let inputFields = document.querySelectorAll('#dataloadDetailItems input:not([data-flexible-column-ref]), #dataloadDetailItems select:not([data-flexible-column-ref]), #dataloadDetailItems textarea, #dataloadDetailDelete select');
-        for (let inputField of inputFields) {
-            option[inputField['id']] = inputField['value'];
-        }
-        option = JSON.stringify(option);
-
-        let requestUrl = OC.generateUrl('apps/analytics/dataload/') + dataloadId;
+    readDraft: function (detail) {
+        const option = OCA.Analytics.Datasource.readOptions(detail.querySelector('#dataSourceOptions'));
+        const replace = detail.querySelector('#dataloadDetailDelete:not([hidden]) select');
+        if (replace) option.delete = replace.value;
         const body = {
-            name: document.getElementById('dataloadName').value,
-            schedule: document.getElementById('dataloadSchedule').value,
-            option: option,
+            name: detail.querySelector('#dataloadName').value,
+            schedule: detail.querySelector('#dataloadSchedule').value,
+            option: JSON.stringify(option),
         };
-        const mappingContainer = document.getElementById('flexibleDataloadMapping');
-        if (mappingContainer && OCA.Analytics.Dataset.Dataload.sourceHeader.length) {
-            body.storageMapping = OCA.Analytics.Flexible.buildMapping(
-                OCA.Analytics.Dataset.Dataload.datasetDescriptor,
-                OCA.Analytics.Dataset.Dataload.sourceHeader,
-                mappingContainer
-            );
+        const mapping = detail.querySelector('#flexibleDataloadMapping');
+        if (mapping && this.sourceHeader.length) {
+            body.storageMapping = OCA.Analytics.Flexible.buildMapping(this.datasetDescriptor, this.sourceHeader, mapping);
         }
-        return OCA.Analytics.Dataset.Dataload.fetchJson(requestUrl, {
-            method: 'PUT',
-            headers: OCA.Analytics.headers(),
-            body: JSON.stringify(body)
-        }, t('analytics', 'Failed to save data load'))
-            .then(data => {
-                if (data?.update !== true) throw new Error(t('analytics', 'Failed to save data load'));
-                if (notify) OCA.Analytics.Notification.notification('success', t('analytics', 'Saved'));
-                // The editor may already be showing a different job.
-                job.schedule = body.schedule;
-                job.name = body.name;
-                job.option = body.option;
-                if (body.storageMapping) {
-                    job.storage_mapping = JSON.stringify(body.storageMapping);
-                }
-                row.textContent = body.name;
-                return data;
-            })
-            .catch(error => {
-                OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to save data load'));
-                return false;
+        return body;
+    },
+
+    canRun: function (row) {
+        if (row.inert) return false;
+        const editor = row.querySelector('#dataloadDetail:not([hidden])');
+        if (editor?.querySelector('#dataSourceOptions') && this.savedDraft !== JSON.stringify(this.readDraft(editor))) {
+            OCA.Analytics.Notification.notification('error', t('analytics', 'Save or cancel your changes before running this automation.'));
+            editor.querySelector('#dataloadUpdateButton').focus();
+            return false;
+        }
+        return true;
+    },
+
+    updateDataload: async function () {
+        const detail = document.getElementById('dataloadDetail');
+        const row = detail.closest('.dataloadItem');
+        if (row.inert) return;
+        const job = this.dataloadArray.find(item => item.id === Number(detail.dataset.dataloadId));
+        const body = JSON.stringify(this.readDraft(detail));
+        // Prevent duplicate saves and execution while this row's revision is changing.
+        row.inert = true;
+        try {
+            const data = await this.fetchJson(OC.generateUrl('apps/analytics/dataload/') + job.id, {
+                method: 'PUT', headers: OCA.Analytics.headers(), body,
+            }, t('analytics', 'Failed to save data load'));
+            if (data?.update !== true) throw new Error(t('analytics', 'Failed to save data load'));
+            Object.assign(job, {
+                schedule: data.schedule, name: data.name, option: data.option,
+                storage_mapping: data.storageMapping, revision: data.revision,
             });
+            if (row.isConnected) {
+                this.updateRow(row, job);
+                if (row.contains(detail) && !detail.hidden) this.buildDataloadOptions(row, job);
+            }
+            OCA.Analytics.Notification.notification('success', t('analytics', 'Saved'));
+        } catch (error) {
+            this.showRequestError(error, t('analytics', 'Failed to save data load'));
+        } finally {
+            row.inert = false;
+        }
     },
 
     handleCopyButton: function () {
@@ -595,17 +622,18 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
     },
 
     copyDataload: function () {
+        const detail = document.getElementById('dataloadDetail');
         let requestUrl = OC.generateUrl('apps/analytics/dataload/copy');
         OCA.Analytics.Dataset.Dataload.fetchJson(requestUrl, {
             method: 'POST',
             headers: OCA.Analytics.headers(),
             body: JSON.stringify({
-                dataloadId: document.getElementById('dataloadDetail').dataset.dataloadId,
+                dataloadId: detail.dataset.dataloadId,
             })
         }, t('analytics', 'Failed to copy data load'))
             .then(data => {
                 OCA.Analytics.Notification.notification('success', t('analytics', 'Data load copied'));
-                document.querySelector('.tabHeader.selected').click();
+                if (detail.isConnected) OCA.Analytics.Dataset.Dataload.tabContainerDataload();
             })
             .catch(error => {
                 OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to copy data load'));
@@ -614,8 +642,8 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
 
     handleDeleteButton: function () {
         OCA.Analytics.Notification.confirm(
-            t('analytics', 'Delete data load'),
-            t('analytics', 'Are you sure?'),
+            t('analytics', 'Remove automation'),
+            t('analytics', 'Remove this automation? The data in the dataset will be kept.'),
             function (e) {
                 OCA.Analytics.Dataset.Dataload.deleteDataload();
                 OCA.Analytics.Notification.dialogClose();
@@ -624,26 +652,47 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
     },
 
     deleteDataload: function () {
-        let requestUrl = OC.generateUrl('apps/analytics/dataload/') + document.getElementById('dataloadDetail').dataset.dataloadId;
+        const detail = document.getElementById('dataloadDetail');
+        let requestUrl = OC.generateUrl('apps/analytics/dataload/') + detail.dataset.dataloadId;
         OCA.Analytics.Dataset.Dataload.fetchJson(requestUrl, {
             method: 'DELETE',
             headers: OCA.Analytics.headers()
         }, t('analytics', 'Failed to delete data load'))
             .then(data => {
-                document.querySelector('.tabHeader.selected').click();
+                if (detail.isConnected) OCA.Analytics.Dataset.Dataload.tabContainerDataload();
             })
             .catch(error => {
                 OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to delete data load'));
             });
     },
 
-    handleExecuteButton: function () {
-        OCA.Analytics.Dataset.Dataload.executeDataload();
+    confirmRun: function (job) {
+        const deletion = job.datasource === 0;
+        const replace = this.parseOptions(job.option).delete;
+        const label = deletion ? t('analytics', 'Delete data') : t('analytics', 'Run now');
+        let question = t('analytics', 'Load data into this dataset using the saved settings?');
+        if (deletion) {
+            question = t('analytics', 'Delete all records that match the saved filter?');
+        } else if (String(replace) === 'true') {
+            question = t('analytics', 'Delete existing data before loading new records?');
+        }
+        const confirmed = {id: job.id, revision: job.revision};
+        const dialog = OCA.Analytics.Notification.htmlDialogInitiate(job.name, () => {
+            OCA.Analytics.Notification.dialogClose();
+            this.executeDataload(confirmed, 'execute');
+        }, {primaryLabel: label, initialFocus: '#analyticsDialogBtnCancel'});
+        dialog.querySelector('.analyticsDialogContent').textContent = question;
     },
 
-    executeDataload: async function () {
-        const dataloadId = document.getElementById('dataloadDetail').dataset.dataloadId;
-        const mode = document.getElementById('testrunCheckbox').checked ? 'simulate' : 'execute';
+    activeMapping: function (job) {
+        const detail = document.getElementById('dataloadDetail');
+        if (detail?.dataset.dataloadId !== String(job.id)) return null;
+        return detail.querySelector('#flexibleDataloadMapping');
+    },
+
+    executeDataload: async function (job, mode) {
+        const dataloadId = String(job.id);
+        const mapping = this.activeMapping(job);
         let dialog;
         if (mode === 'simulate') {
             dialog = OCA.Analytics.Notification.htmlDialogInitiate(
@@ -651,13 +700,6 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
             );
         }
 
-        if (document.querySelector('#flexibleDataloadMapping [data-flexible-column-ref]')) {
-            const saved = await OCA.Analytics.Dataset.Dataload.updateDataload(false);
-            if (!saved) {
-                if (dialog?.isConnected) OCA.Analytics.Notification.dialogClose();
-                return;
-            }
-        }
         if (mode === 'execute') {
             OCA.Analytics.Notification.notification('success', t('analytics', 'Load started'));
         }
@@ -666,21 +708,19 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
         return OCA.Analytics.Dataset.Dataload.fetchJson(requestUrl, {
             method: 'POST',
             headers: OCA.Analytics.headers(),
-            body: JSON.stringify({dataloadId})
+            body: JSON.stringify({dataloadId, revision: job.revision})
         }, t('analytics', 'Failed to run data load'))
             .then(data => {
                 if (mode === 'simulate') {
-                    if (!dialog.isConnected || document.getElementById('dataloadDetail')?.dataset.dataloadId !== dataloadId) return;
-                    const isFlexibleDataset = OCA.Analytics.Flexible.isFlexible(OCA.Analytics.Dataset.Dataload.datasetDescriptor);
-                    if (isFlexibleDataset && !data.blocked && document.getElementById('flexibleDataloadMapping')) {
+                    if (!dialog.isConnected) return;
+                    if (mapping?.isConnected && !data.blocked && Number(data.error) === 0) {
                         const header = Array.isArray(data.header) ? data.header : [];
                         OCA.Analytics.Dataset.Dataload.sourceHeader = header;
-                        const currentDataload = OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => x.id === Number(dataloadId));
                         OCA.Analytics.Flexible.renderMappingEditor(
-                            document.getElementById('flexibleDataloadMapping'),
+                            mapping,
                             OCA.Analytics.Dataset.Dataload.datasetDescriptor,
                             header,
-                            data.storageMapping || currentDataload?.storage_mapping,
+                            data.storageMapping || job.storage_mapping,
                             Array.isArray(data.data?.[0]) ? data.data[0] : []
                         );
                     }
@@ -707,48 +747,6 @@ Object.assign(OCA.Analytics.Dataset.Dataload = {
                 OCA.Analytics.Dataset.Dataload.showRequestError(error, t('analytics', 'Failed to run data load'), dialog?.isConnected);
             });
     },
-
-    handleFilepicker: function () {
-        let dataloadId = document.getElementById('dataloadDetail').dataset.dataloadId;
-        let type = OCA.Analytics.Dataset.Dataload.dataloadArray.find(x => parseInt(x.id) === parseInt(dataloadId))['datasource'];
-
-        let mime;
-        if (type === OCA.Analytics.TYPE_INTERNAL_FILE) {
-            mime = ['text/csv', 'text/plain'];
-        } else if (type === OCA.Analytics.TYPE_SPREADSHEET) {
-            mime = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'application/vnd.oasis.opendocument.spreadsheet',
-                'application/vnd.ms-excel'];
-        }
-        OC.dialogs.filepicker(
-            t('analytics', 'Select file'),
-            function (path) {
-                document.querySelector('[data-type="filePicker"]').value = path;
-            },
-            false,
-            mime,
-            true,
-            1);
-    },
-
-    decodeEscapedHtml: function (text) {
-        if (typeof text !== 'string') {
-            return text ?? '';
-        }
-
-        let map =
-            {
-                '&amp;': '&',
-                '&lt;': '<',
-                '&gt;': '>',
-                '&quot;': '"',
-                '&#039;': "'"
-            };
-        return text.replace(/&amp;|&lt;|&gt;|&quot;|&#039;/g, function (m) {
-            return map[m];
-        });
-    },
-
 });
 
 OCA.Analytics.Dataset.Dataset = OCA.Analytics.Dataset.Dataset || {};
@@ -895,7 +893,9 @@ Object.assign(OCA.Analytics.Dataset.Dataset = {
         OCA.Analytics.Dataset.resetView();
         document.getElementById('tabHeaderDataset').classList.add('selected');
         OCA.Analytics.Visualization.showElement('tabContainerDataset');
-        document.getElementById('tabContainerDataset').innerHTML = '<div style="text-align:center; padding-top:100px" class="get-metadata icon-loading"></div>';
+        const loading = document.createElement('div');
+        loading.className = 'get-metadata icon-loading';
+        document.getElementById('tabContainerDataset').replaceChildren(loading);
 
         let requestUrl = OC.generateUrl('apps/analytics/dataset/') + datasetId;
         fetch(requestUrl, {
@@ -904,16 +904,18 @@ Object.assign(OCA.Analytics.Dataset.Dataset = {
         })
             .then(response => response.json())
             .then(data => {
+                if (!loading.isConnected) return;
                 let table;
                 if (data !== false) {
-                    // clone the DOM template
                     table = document.importNode(document.getElementById('templateDataset').content, true);
                     table.id = 'sidebarDataset';
 
                     document.getElementById('tabContainerDataset').innerHTML = '';
                     document.getElementById('tabContainerDataset').appendChild(table);
 
-                    document.getElementById('sidebarDatasetName').value = data['name'];
+                    const name = document.getElementById('sidebarDatasetName');
+                    name.value = data['name'];
+                    OCA.Analytics.Variables.dataset(name);
                     document.getElementById('sidebarDatasetSubheader').value = data['subheader'];
                     OCA.Analytics.Dataset.Dataset.currentDescriptor = data;
                     if (OCA.Analytics.Flexible.isFlexible(data)) {
@@ -975,16 +977,17 @@ Object.assign(OCA.Analytics.Dataset.Dataset = {
                 }
 
                 recordCount.innerText = parseInt(data['data']['count']).toLocaleString();
-                statusContainer.innerHTML = '';
-
                 if (data['reports'].length === 0) {
                     statusContainer.textContent = t('analytics', 'This dataset is not used!');
                 } else {
-                    for (let report of data['reports']) {
-                        const item = document.createElement('div');
-                        item.textContent = '- ' + report['name'];
-                        statusContainer.appendChild(item);
+                    const list = document.createElement('ul');
+                    for (const report of data.reports) {
+                        const item = document.createElement('li');
+                        item.textContent = report.name;
+                        item.title = report.name;
+                        list.appendChild(item);
                     }
+                    statusContainer.replaceChildren(list);
                 }
             });
     },
@@ -1016,10 +1019,19 @@ Object.assign(OCA.Analytics.Dataset.Dataset = {
     },
 
     wizard: function () {
-        const nameInput = document.getElementById('wizardDatasetName');
-        const createButton = document.getElementById('wizardNewCreate');
-        createButton.addEventListener('click', OCA.Analytics.Dataset.Dataset.create);
-        document.getElementById('wizardNewCancel').addEventListener('click', OCA.Analytics.Wizard.close);
+        const wizard = OCA.Analytics.Wizard.open({
+            title: t('analytics', 'New dataset'), template: 'wizardDatasetGeneral',
+            initialFocus: '#wizardDatasetName',
+            actions: [
+                {id: 'wizardNewCancel', label: t('analytics', 'Cancel'), onClick: OCA.Analytics.Wizard.close},
+                // TRANSLATORS: Create the configured dataset.
+                {id: 'wizardNewCreate', label: t('analytics', 'Create'), primary: true, onClick: OCA.Analytics.Dataset.Dataset.create},
+            ],
+        });
+        if (!wizard) return;
+        const nameInput = wizard.querySelector('#wizardDatasetName');
+        OCA.Analytics.Variables.dataset(nameInput);
+        const createButton = wizard.querySelector('#wizardNewCreate');
         nameInput.addEventListener('keydown', function (event) {
             if (event.key === 'Enter') {
                 event.preventDefault();
@@ -1027,7 +1039,6 @@ Object.assign(OCA.Analytics.Dataset.Dataset = {
             }
         });
         OCA.Analytics.Dataset.Dataset.initializeCreationEditor();
-        nameInput.focus();
     },
 
     create: function () {
@@ -1074,7 +1085,7 @@ Object.assign(OCA.Analytics.Dataset.Dataset = {
                 }, t('analytics', 'Failed to load dataset'));
             })
             .then(data => {
-                OCA.Analytics.Wizard.close();
+                OCA.Analytics.Dialog.close(button.closest('.analyticsDialog'));
                 data.item_type = 'dataset';
                 OCA.Analytics.Navigation.addNavigationItem(data);
                 const anchor = document.querySelector('#navigationDatasets a[data-id="' + data.id + '"][data-item_type="dataset"]');
@@ -1163,6 +1174,7 @@ Object.assign(OCA.Analytics.Dataset.Dataset = {
                 if (isFlexible) {
                     OCA.Analytics.Dataset.Dataset.currentDescriptor = data;
                 }
+                if (button.isConnected) document.getElementById('datasetTitle').textContent = body.name;
                 OCA.Analytics.Navigation.init(reportId);
                 OCA.Analytics.Notification.notification('success', t('analytics', 'Saved'));
             })

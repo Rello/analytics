@@ -48,6 +48,7 @@
                 }))
             }
             return createElement('div', {
+                class: 'analyticsFields',
                 style: {
                     width: '100%'
                 },

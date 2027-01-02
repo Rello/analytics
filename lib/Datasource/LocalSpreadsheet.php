@@ -122,8 +122,15 @@ class LocalSpreadsheet implements IDatasource {
 		$inputFileType = IOFactory::identify($fileName);
 		$reader = IOFactory::createReader($inputFileType);
 		//$reader->setReadDataOnly(true); disabled as idDate is not working otherwise
-		if (strlen($option['sheet']) > 0) {
-			$reader->setLoadSheetsOnly([$option['sheet']]);
+		$sheet = (string)($option['sheet'] ?? '');
+		if ($sheet !== '') {
+			if (!in_array($sheet, $reader->listWorksheetNames($fileName), true)) {
+				return [
+					'header' => [], 'dimensions' => [], 'data' => [], 'cache' => $cache,
+					'error' => $this->l10n->t('The selected worksheet is unavailable.'),
+				];
+			}
+			$reader->setLoadSheetsOnly([$sheet]);
 		}
 
 		$rangeError = $this->validateRanges((string)$option['range']);
@@ -138,6 +145,7 @@ class LocalSpreadsheet implements IDatasource {
 		}
 
 		$spreadsheet = $reader->load($fileName);
+		if ($sheet !== '') $spreadsheet->setActiveSheetIndexByName($sheet);
 
 		// separated columns can be selected via ranges e.g. "A1:B9,C1:C9"
 		// these ranges are read and linked
@@ -186,7 +194,7 @@ class LocalSpreadsheet implements IDatasource {
 	}
 
 	private function getCacheMetadata(array $option, int $mtime): array {
-		$currentCacheKey = 'lsx-v3-' . md5($option['link'] . '|' . $mtime);
+		$currentCacheKey = 'lsx-v3-' . md5($option['link'] . '|' . ($option['sheet'] ?? '') . '|' . $mtime);
 		$clientCacheKey = isset($option['cacheKey']) ? trim((string)$option['cacheKey'], '"') : '';
 
 		return [

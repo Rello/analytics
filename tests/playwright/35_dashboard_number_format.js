@@ -23,6 +23,23 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
             for (const asset of ['chartOptions.js', 'flexible.js', 'visualization.js', 'dashboard.js']) {
                 await page.addScriptTag({path: path.resolve(__dirname, '../../js', asset)});
             }
+            const processing = await page.evaluate(() => {
+                const dashboard = OCA.Analytics.Dashboard;
+                const report = {
+                    options: {visualization: 'chart', dataoptions: '{"series":[{"hidden":true}]}',
+                        filteroptions: '{"topN":{"type":"top","dimension":0,"number":1}}'},
+                    data: Array.from({length: 25}, (_, index) => ['Item ' + index, 25 - index]),
+                };
+                const ranked = dashboard.processReceivedData(structuredClone(report));
+                report.queryProcessing = {backendProcessed: true, topN: true};
+                const full = OCA.Analytics.Visualization.prepareReportData(structuredClone(report));
+                const widget = dashboard.processReceivedData(report);
+                if (report.data.length !== 25 || typeof report.options.dataoptions !== 'string') throw new Error('Changed cached report');
+                return {ranked: ranked.data, series: full.options.dataoptions.series,
+                    full: full.data.length, limited: widget.data.length, first: widget.data[0]};
+            });
+            assert.deepEqual(processing, {ranked: [['Item 0', 25]], series: [{hidden: true}],
+                full: 25, limited: 20, first: ['Item 5', 20]});
             for (const [error, message] of [['Your administrator has disabled this data source.', 'Your administrator has disabled this data source.'], [0, 'No data found']]) {
                 await page.evaluate(error => {
                     const dashboard = OCA.Analytics.Dashboard;
@@ -114,6 +131,16 @@ const {launchBrowser, assertNoPageErrors} = require('./browser');
                 assert.equal(result.subheader, 'Last');
                 assert.equal(result.threshold, result.expectedThreshold, 'Dashboard threshold ' + label);
             }
+            await page.evaluate(async () => {
+                const list = document.createElement('ul');
+                list.id = 'ulAnalytics';
+                document.body.append(list);
+                window.fetch = async url => Response.json(url.endsWith('/panorama')
+                    ? [{id: 5, name: 'Quarterly', favorite: 1}, {id: 7, name: 'Other', favorite: 0}] : []);
+                await OCA.Analytics.Dashboard.getFavorites();
+            });
+            assert.deepEqual(await page.locator('#ulAnalytics a').allTextContents(), ['Quarterly']);
+            assert.equal(await page.locator('#ulAnalytics a').getAttribute('href'), '/apps/analytics/pa/5');
             await assertNoPageErrors(page);
             await context.close();
         }

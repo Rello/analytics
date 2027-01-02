@@ -22,10 +22,7 @@ OCA.Analytics.JsonPicker = {
 
     open: async function (form, datasource, input) {
         const picker = OCA.Analytics.JsonPicker;
-        const options = {};
-        for (const field of form.querySelectorAll('input, select')) {
-            if (field.id !== 'dataSourceType') options[field.id] = field.value;
-        }
+        const options = OCA.Analytics.Datasource.readOptions(form);
         const controller = new AbortController();
         let previewController;
         let revision = 0;

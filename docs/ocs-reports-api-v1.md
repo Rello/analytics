@@ -89,7 +89,7 @@ those services retain their ownership, folder, schema and storage rules.
 
 | Method | Path | Result / permission |
 | --- | --- | --- |
-| GET | `/datasources` | Existing enabled provider catalogue: `datasources`, `options`, `reportTemplates` |
+| GET | `/datasources` | Enabled provider catalogue with `datasources`, `options`, `reportTemplates` and optional `icons` keyed by data source ID |
 | GET | `/reports/{reportId}/configuration` | Owner-only editable native configuration |
 | POST | `/reports` | Create one report using the existing report creation service |
 | PUT | `/reports/{reportId}` | Update owned report metadata, source settings and options |
@@ -182,8 +182,10 @@ retains responsibility for database name truncation.
 Use `column` instead of `bar`; for a solid pie use `chart:"doughnut"` with
 `chartoptions:{"cutout":0}` instead of `chart:"pie"`. Provider IDs/options come from
 `/datasources`, including providers registered by installed apps and excluding
-administratively disabled providers. This catalogue reuses provider templates; it
-adds no provider integration, file browser or cross-app discovery infrastructure.
+administratively disabled providers. The optional `icons` map contains root-relative
+image URLs keyed by provider ID. Resolve them against the Nextcloud origin.
+Older servers and empty catalogues can omit the map. Icons are display metadata
+and do not belong in report options.
 
 Classic datasets accept `name`, `dimension1`, `dimension2`, `value`, and nullable
 `subheader`. `storageMode` defaults to `legacy` and cannot be

@@ -1,0 +1,15 @@
+/**
+ * SPDX-FileCopyrightText: 2027 Marcel Scherello
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+.analyticsDatasourceIcon {
+    display: inline-block;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    vertical-align: middle;
+    background-color: currentColor;
+    -webkit-mask: var(--analytics-datasource-icon) center / contain no-repeat;
+    mask: var(--analytics-datasource-icon) center / contain no-repeat;
+}

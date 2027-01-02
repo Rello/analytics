@@ -21,7 +21,6 @@ const {
   openExistingReport,
   openOptionsMenuItem,
   saveAndReloadReport,
-  waitForIdle,
 } = require('./common');
 
 const config = buildScenarioConfig('26');
@@ -31,6 +30,16 @@ async function openChartOptions(page, label) {
   await openOptionsMenuItem(page, 'optionsMenuChartOptions', label);
   await page.locator('.analyticsEnhancedDialogNavButton').filter({hasText: 'Advanced'}).click();
   await page.locator('#optionsYAxis0').waitFor({ state: 'visible', timeout: 15000 });
+}
+
+async function applyOptions(page, visualization = 'ct') {
+  await page.locator('#analyticsDialogBtnGo').click();
+  // Apply replaces the report canvas via XHR without a page navigation.
+  await page.waitForFunction(expected => {
+    const {currentXhrRequest, currentReportData, chartObject} = OCA.Analytics;
+    if (currentXhrRequest || currentReportData.options?.visualization !== expected) return false;
+    return expected === 'table' ? !chartObject : chartObject?.canvas === document.getElementById('myChart');
+  }, visualization, {timeout: 15000});
 }
 
 async function getSelectedAnalyticsModel(page) {
@@ -77,8 +86,7 @@ async function setAnalyticsModel(page, selector) {
     }
     await openOptionsMenuItem(page, 'optionsMenuChartOptions', 'chart type Apply');
     await page.locator('label[for="chartType_area"]').click();
-    await page.locator('#analyticsDialogBtnGo').click();
-    await waitForIdle(page, 15000);
+    await applyOptions(page);
     await saveAndReloadReport(page, reportName);
     if (await page.evaluate(() => OCA.Analytics.currentReportData.options.chart) !== 'area') {
       throw new Error('Chart type must survive Save and reload');
@@ -90,8 +98,7 @@ async function setAnalyticsModel(page, selector) {
     await openExistingReport(page, reportName);
     await openOptionsMenuItem(page, 'optionsMenuChartOptions', 'restore chart type');
     await page.locator('label[for="chartType_' + (initialReportChart || 'column') + '"]').click();
-    await page.locator('#analyticsDialogBtnGo').click();
-    await waitForIdle(page, 15000);
+    await applyOptions(page);
     await saveAndReloadReport(page, reportName);
 
     steps.push('chart and table visibility, disabled controls, and persistence');
@@ -107,8 +114,7 @@ async function setAnalyticsModel(page, selector) {
         throw new Error('Disabled visualization controls must be inert');
       }
       await capture(card);
-      await page.locator('#analyticsDialogBtnGo').click();
-      await waitForIdle(page, 15000);
+      await applyOptions(page, visualization);
       await saveAndReloadReport(page, reportName);
       if (await page.evaluate(() => OCA.Analytics.currentReportData.options.visualization) !== visualization) {
         throw new Error('Visualization must survive Save and reload: ' + visualization);
@@ -190,8 +196,7 @@ async function setAnalyticsModel(page, selector) {
 
     steps.push('preserve legend item visibility through chart options');
     await openChartOptions(page, 'chart options legend preservation');
-    await clickFirst(page, ['#analyticsDialogBtnGo'], 'apply unchanged chart options');
-    await waitForIdle(page, 15000);
+    await applyOptions(page);
     const legendHiddenAfterChartOptions = await page.evaluate((datasetIndex) =>
       OCA.Analytics.chartObject.legend.legendItems
         .find((item) => item.datasetIndex === datasetIndex)?.hidden,
@@ -243,7 +248,7 @@ async function setAnalyticsModel(page, selector) {
     }
     await capture('first_chart_options');
 
-    await clickFirst(page, ['#analyticsDialogBtnGo'], 'apply chart options');
+    await applyOptions(page);
 
     steps.push('save reload and validate chart options');
     await page.evaluate(() => {
@@ -320,7 +325,7 @@ async function setAnalyticsModel(page, selector) {
     await page.locator('#optionsChartType0').selectOption(initialChartType);
     await page.locator('#optionsColor0').fill(initialColor);
     await setAnalyticsModel(page, `#${initialModel}`);
-    await clickFirst(page, ['#analyticsDialogBtnGo'], 'apply reverted chart options');
+    await applyOptions(page);
     await clickFirst(page, ['#chartLegend'], 'restore chart legend visibility');
 
     steps.push('save reload and validate original report');
@@ -349,7 +354,6 @@ async function setAnalyticsModel(page, selector) {
     await clickFirst(page, ['#reportVisualizationSectionHeaderH3'], 'visualization section');
     await page.locator('#sidebarReportChart').selectOption('doughnut');
     await clickFirst(page, ['#sidebarReportUpdateButton'], 'apply doughnut chart');
-    await waitForIdle(page, 15000);
     await page.waitForFunction(() => OCA.Analytics.chartObject?.config?.type === 'doughnut', null, {timeout: 15000});
 
     steps.push('save disabled doughnut legend item');
@@ -395,7 +399,8 @@ async function setAnalyticsModel(page, selector) {
     await clickFirst(page, ['#reportVisualizationSectionHeaderH3'], 'visualization section restore');
     await page.locator('#sidebarReportChart').selectOption(initialReportChart);
     await clickFirst(page, ['#sidebarReportUpdateButton'], 'restore original chart type');
-    await waitForIdle(page, 15000);
+    await page.waitForFunction(chart => OCA.Analytics.currentReportData.options?.chart === chart
+      && OCA.Analytics.chartObject?.canvas?.isConnected, initialReportChart, {timeout: 15000});
 
     const result = {
       scriptId: config.scriptId,

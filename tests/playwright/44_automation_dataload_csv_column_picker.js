@@ -74,6 +74,14 @@ const customColumnValues = ['Solar', 'Manual month'];
     await fillRequired(page, '#dataloadName', dataloadName, 'dataload name');
     await clickFirst(page, ['#link'], 'local file picker');
     await chooseLocalFile(page, fileName);
+    const path = page.locator('#link');
+    const selectedFile = await path.inputValue();
+    await page.locator('#link + button').click();
+    await path.click();
+    await path.evaluate(input => input.setSelectionRange(input.value.length - 4, input.value.length - 4));
+    await page.locator('.analyticsVariables:visible').getByText('%today%(Y-m-d)', {exact: true}).click();
+    assert.equal(await path.inputValue(), selectedFile.slice(0, -4) + '%today%(Y-m-d).csv');
+    await path.fill(selectedFile);
     await fillRequired(page, '#offset', '0', 'csv offset');
 
     steps.push('open column picker for datasource without rows');
@@ -109,6 +117,7 @@ const customColumnValues = ['Solar', 'Manual month'];
     assert.equal(await page.locator('#numberFormat').inputValue(), 'default');
     await page.getByRole('combobox', {name: 'Input number format'}).selectOption('comma');
     await page.locator('#dataloadSchedule').selectOption('h');
+    await page.locator('#dataloadUpdateButton').click();
     await waitForToastAndDismiss(page);
     const {dataloads} = await fixtureApi(page, 'dataload?datasetId=' + datasetId);
     const options = id => JSON.parse(dataloads.find(job => String(job.id) === String(id)).option);
@@ -131,7 +140,10 @@ const customColumnValues = ['Solar', 'Manual month'];
     await page.locator('[id="1"]').first().check();
     for (const value of customColumnValues) {
       await clickFirst(page, ['#addColumnButton'], 'add custom column');
-      const customEditor = page.locator('#sortable-list > li').filter({ hasText: 'Custom Column' }).locator('span[contenteditable]').last();
+      const customEditor = page.locator('#sortable-list > li').filter({ hasText: 'Custom Column' }).locator('input[type=text]').last();
+      await page.locator('#sortable-list .analyticsVariableToggle').last().click();
+      await page.locator('.analyticsVariables:visible').getByText('%today%', {exact: true}).click();
+      assert.equal(await customEditor.inputValue(), '%today%');
       await customEditor.fill(value);
     }
     await clickFirst(page, ['#analyticsDialogBtnGo', '.oc-dialog-buttonrow > .primary'], 'column picker confirm');
@@ -162,8 +174,8 @@ const customColumnValues = ['Solar', 'Manual month'];
     }
     for (let index = 0; index < customColumnValues.length; index += 1) {
       const row = customRows.nth(index);
-      const editor = row.locator('span[contenteditable]').first();
-      const editorText = await editor.textContent();
+      const editor = row.locator('input[type=text]').first();
+      const editorText = await editor.inputValue();
       if (editorText !== customColumnValues[index]) {
         throw new Error(`Expected custom column value "${customColumnValues[index]}", got "${editorText}"`);
       }
@@ -187,7 +199,7 @@ const customColumnValues = ['Solar', 'Manual month'];
       throw new Error('Previous Values hint should not be shown for editable custom columns');
     }
     await capture('dataload_csv_column_picker_custom_columns');
-    await customRows.first().locator('span[contenteditable]').first().fill('Solar edited');
+    await customRows.first().locator('input[type=text]').first().fill('Solar edited');
     await clickFirst(page, ['#analyticsDialogBtnGo', '.oc-dialog-buttonrow > .primary'], 'column picker custom confirm');
     const editedColumnsValue = await page.locator('#columns').first().inputValue();
     if (editedColumnsValue !== '1,Solar edited,Manual month') {
@@ -197,7 +209,7 @@ const customColumnValues = ['Solar', 'Manual month'];
     await waitForToastAndDismiss(page);
 
     steps.push('execute local csv dataload');
-    await clickFirst(page, ['#dataloadExecuteButton'], 'execute dataload');
+    await clickFirst(page, ['.dataloadItem:has([aria-expanded=true]) .dataloadTest'], 'execute dataload');
     await assertSimulationData(page, JSON.stringify([
       ['2022-09-06', 'Solar edited', 'Manual month'],
       ['2022-09-07', 'Solar edited', 'Manual month'],
@@ -206,13 +218,28 @@ const customColumnValues = ['Solar', 'Manual month'];
 
     steps.push('persist schedule and reopen entry');
     assert.equal(await page.locator('#dataloadDetail').getAttribute('data-dataload-id'), dataloadId);
+    const activeRow = page.locator('.dataloadItem[data-dataload-id="' + dataloadId + '"]');
+    assert.equal(await activeRow.locator('.dataloadTitle').textContent(), dataloadName);
+    assert.equal(await activeRow.locator('.dataloadScheduleLabel').textContent(), 'Hourly');
+    await capture('automation_editor');
+    await page.locator('#delete').selectOption('true');
+    await page.locator('#dataloadSchedule').selectOption('b');
+    await page.locator('#dataloadCancelButton').click();
+    const unchanged = (await fixtureApi(page, 'dataload?datasetId=' + datasetId)).dataloads.find(job => String(job.id) === dataloadId);
+    assert.equal(unchanged.schedule, 'h');
+    assert.equal(JSON.parse(unchanged.option).delete, 'false');
+    await openDataloadEntry(page, dataloadId);
+    await page.locator('#dataloadSchedule').selectOption({label: 'Daily'});
     const [saved] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/dataload/' + dataloadId)),
-      page.locator('#dataloadSchedule').selectOption({label: 'Daily'}),
+      page.locator('#dataloadUpdateButton').click(),
     ]);
     assert.equal(saved.status(), 200);
     assert.equal((await saved.json()).update, true);
     await waitForToastAndDismiss(page);
+    assert.equal(await activeRow.locator('.dataloadScheduleLabel').textContent(), 'Daily');
+    await activeRow.locator('.dataloadToggle').click();
+    await capture('automation_list');
     await page.goto(config.baseUrl + 'r/' + reportId, {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(id => Number(window.OCA?.Analytics?.currentReportData?.options?.id) === id, reportId);
     await openReportAutomationTab(page, reportName, {reportId, datasetId});

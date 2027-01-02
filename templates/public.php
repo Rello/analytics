@@ -10,6 +10,7 @@ use OCP\Util;
 
 Util::addStyle('analytics', 'style');
 Util::addStyle('analytics', '3rdParty/datatables.min');
+Util::addStyle('analytics', 'fields');
 Util::addScript('analytics', '3rdParty/moment.min');
 Util::addScript('analytics', '3rdParty/cloner');
 Util::addScript('analytics', 'app');
@@ -30,7 +31,8 @@ Util::addScript('analytics', '3rdParty/chartjs-plugin-annotation.min');
 Util::addScript('analytics', '3rdParty/chartjs-plugin-zoom.min');
 ?>
 
-<div id="app-content">
+<?php print_unescaped($this->inc('partials/dialog')); ?>
+<div id="app-content" class="analyticsFields">
     <div id="analytics-content-loading" style="width:100%; padding: 100px 5%;" hidden>
         <div style="text-align:center; padding-top:100px" class="get-metadata icon-loading"></div>
     </div>
