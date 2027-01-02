@@ -428,6 +428,21 @@ button, .button {
 }
 
 @media only screen and (min-width: 1024px) {
+    /* Continue the navigation tint behind the rounded content corners. */
+    #content:has(> #app-navigation:not(.analyticsFullscreen)) {
+        background-color: var(--color-main-background-blur, var(--color-main-background));
+    }
+
+    #content > #app-navigation {
+        background-color: transparent;
+    }
+
+    #app-navigation:not(.analyticsFullscreen) + #app-content {
+        border-inline-start: 1px solid var(--color-border);
+        border-start-start-radius: var(--body-container-radius);
+        border-end-start-radius: var(--body-container-radius);
+    }
+
     #menuBar.analytics-mobile-navigation-only {
         display: none !important;
     }
