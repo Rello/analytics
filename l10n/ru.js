@@ -505,6 +505,7 @@ OC.L10N.register(
     "Select a valid column, operator, and value for the deletion filter." : "Выберите допустимые столбец, оператор и значение для фильтра удаления.",
     "3rd field must be a valid number" : "3-е поле должно быть действительным числом",
     "Last field must be a valid number" : "Последнее поле должно быть действительным числом",
+    "Data rows with only one column cannot be loaded" : "Строки данных с одним столбцом загрузить нельзя",
     "copy" : "копия",
     "Reports, datasets and panoramas" : "Отчёты, наборы данных и панорамы",
     "Business intelligence and reporting within Nextcloud" : "Бизнес-аналитика и отчётность в Nextcloud",

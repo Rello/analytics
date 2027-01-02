@@ -503,6 +503,7 @@
     "Select a valid column, operator, and value for the deletion filter." : "請為刪除篩選條件選擇有效的直欄、運算子及數值。",
     "3rd field must be a valid number" : "第三個字段必須是有效數字",
     "Last field must be a valid number" : "最後一個字段必須是有效數字",
+    "Data rows with only one column cannot be loaded" : "無法載入只有一個欄位的資料列。",
     "copy" : "複製",
     "Reports, datasets and panoramas" : "報表、資料集及全景視圖",
     "Business intelligence and reporting within Nextcloud" : "Nextcloud 內的商業智能與報表功能",

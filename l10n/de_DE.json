@@ -503,6 +503,7 @@
     "Select a valid column, operator, and value for the deletion filter." : "Für den Löschfilter eine gültige Spalte, einen Operator und einen Wert auswählen.",
     "3rd field must be a valid number" : "Das 3. Feld muss eine gültige Zahl sein",
     "Last field must be a valid number" : "Das letzte Feld muss eine gültige Zahl sein",
+    "Data rows with only one column cannot be loaded" : "Datenzeilen mit nur einer Spalte können nicht geladen werden",
     "copy" : "Kopie",
     "Reports, datasets and panoramas" : "Berichte, Datensätze und Übersichten",
     "Business intelligence and reporting within Nextcloud" : "Geschäftsintelligenz und Berichterstattung innerhalb von Nextcloud",

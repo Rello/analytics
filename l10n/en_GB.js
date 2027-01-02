@@ -505,6 +505,7 @@ OC.L10N.register(
     "Select a valid column, operator, and value for the deletion filter." : "Select a valid column, operator, and value for the deletion filter.",
     "3rd field must be a valid number" : "3rd field must be a valid number",
     "Last field must be a valid number" : "Last field must be a valid number",
+    "Data rows with only one column cannot be loaded" : "Data rows with only one column cannot be loaded",
     "copy" : "copy",
     "Reports, datasets and panoramas" : "Reports, datasets and panoramas",
     "Business intelligence and reporting within Nextcloud" : "Business intelligence and reporting within Nextcloud",

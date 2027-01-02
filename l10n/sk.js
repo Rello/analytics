@@ -505,6 +505,7 @@ OC.L10N.register(
     "Select a valid column, operator, and value for the deletion filter." : "Vyberte platný stĺpec, operátor a hodnotu pre filter odstránenia.",
     "3rd field must be a valid number" : "3. pole musí obsahovať platné číslo",
     "Last field must be a valid number" : "Posledné pole musí byť platné číslo",
+    "Data rows with only one column cannot be loaded" : "Riadky údajov s iba jedným stĺpcom sa nedajú načítať",
     "copy" : "kópia",
     "Reports, datasets and panoramas" : "Zostavy, množiny údajov a položky Panorama",
     "Business intelligence and reporting within Nextcloud" : "Podniková analytika a tvorba prehľadov v Nextcloude",

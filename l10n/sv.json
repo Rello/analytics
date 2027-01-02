@@ -503,6 +503,7 @@
     "Select a valid column, operator, and value for the deletion filter." : "Välj en giltig kolumn, en operator och ett giltigt värde för borttagningsfiltret.",
     "3rd field must be a valid number" : "Fält 3 måste innehålla ett giltigt tal",
     "Last field must be a valid number" : "Sista fältet måste innehålla ett giltigt tal",
+    "Data rows with only one column cannot be loaded" : "Datarader med bara en kolumn kan inte läsas in",
     "copy" : "kopiera",
     "Reports, datasets and panoramas" : "Rapporter, datamängder och panoraman",
     "Business intelligence and reporting within Nextcloud" : "Affärsanalys och rapportering i Nextcloud",

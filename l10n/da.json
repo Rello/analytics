@@ -503,6 +503,7 @@
     "Select a valid column, operator, and value for the deletion filter." : "Vælg en gyldig kolonne, operator og værdi til sletningsfilteret.",
     "3rd field must be a valid number" : "3. felt skal være et gyldigt tal",
     "Last field must be a valid number" : "Sidste felt skal være et gyldigt tal",
+    "Data rows with only one column cannot be loaded" : "Datarækker med kun én kolonne kan ikke indlæses",
     "copy" : "kopi",
     "Reports, datasets and panoramas" : "Rapporter, datasæt og panoramaer",
     "Business intelligence and reporting within Nextcloud" : "Business intelligence og rapportering i Nextcloud",
