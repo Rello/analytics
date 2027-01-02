@@ -28,6 +28,8 @@ const reportName = buildUniqueName('Playwright Regression', process.env.REPORT_N
 
     steps.push('create a new report and dataset with the wizard');
     const reportId = await createStoredReport(page, reportName, reportSubheader);
+    await page.locator('#overviewButton').click();
+    await page.locator('#newReportButton').waitFor();
     await page.reload();
     const entry = page.locator('#section-reports a[data-item_type="report"][data-id="' + reportId + '"]');
     await entry.waitFor({state: 'attached'});

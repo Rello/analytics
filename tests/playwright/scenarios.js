@@ -52,6 +52,7 @@ const scenarios = [
   ['57_admin_datasources', 'isolated', '57 admin-datasources'],
   ['58_admin_usage', 'isolated', '58 admin-usage'],
   ['59_recently_opened', 'isolated', '59 recently-opened'],
+  ['60_overview', 'isolated', '60 overview'],
   ['91_report_delete', 'connected', '91 91-delete report-delete delete'],
   ['92_group_delete', 'connected', '92 92-delete group-delete groupdelete'],
   ['93_navigation_delete', 'connected', '93 navigation-delete navigation_delete'],

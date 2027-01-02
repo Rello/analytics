@@ -88,26 +88,3 @@
     width: 80px;
     height:40px
 }
-
-#analytics-content-intro .analyticsWidgetItem  {
-    height: 170px;
-    width: 170px;
-    padding: 8px;
-    box-shadow: 3px 3px 5px var(--color-background-darker);
-    background-color: var(--color-background-darker);
-    margin: 10px;
-    display: inline-block;
-    vertical-align: top;
-}
-
-#analytics-content-intro .analyticsWidgetContent1 {
-    height: 50px;
-}
-
-#analytics-content-intro .analyticsWidgetContent2 {
-}
-
-#analytics-content-intro .chartContainer {
-    width: 150px;
-    height:100px
-}

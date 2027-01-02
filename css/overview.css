@@ -1,0 +1,608 @@
+/**
+ * SPDX-FileCopyrightText: 2027 Marcel Scherello
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/* Soften Nextcloud's wallpaper behind the overview without filtering the cards. */
+#app-content:has(> #analytics-content-intro:not([hidden])) {
+    background-color: rgb(53 64 79 / 42%) !important;
+    -webkit-backdrop-filter: saturate(55%) blur(8px);
+    backdrop-filter: saturate(55%) blur(8px);
+}
+
+@media (min-width: 1024px) {
+    #content:has(#analytics-content-intro:not([hidden])) {
+        --overview-navigation-background: var(--color-main-background-blur, var(--color-main-background));
+        background-color: transparent;
+    }
+
+    #content:has(#analytics-content-intro:not([hidden])) > #app-navigation {
+        background-color: var(--overview-navigation-background);
+    }
+
+    #app-content:has(> #analytics-content-intro:not([hidden])) {
+        border-start-start-radius: var(--body-container-radius);
+        border-end-start-radius: var(--body-container-radius);
+        /* Fill only the rounded cutouts so the sidebar tint doesn't wash out the wallpaper. */
+        box-shadow: 0 0 0 var(--body-container-radius) var(--overview-navigation-background);
+        clip-path: inset(0);
+    }
+}
+
+#analytics-content-intro {
+    --overview-radius: var(--border-radius-container, 14px);
+    --overview-shadow: 0 3px 12px rgb(0 26 52 / 12%);
+    --overview-gap: 16px;
+    isolation: isolate;
+    box-sizing: border-box;
+    min-height: 100%;
+    padding: clamp(40px, 7vh, 84px) 5%;
+    color: var(--color-background-plain-text, var(--color-main-text));
+}
+
+.overview-content {
+    container: overview / inline-size;
+    max-width: 1120px;
+    margin-inline: auto;
+}
+
+.overview-header, .overview-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.overview-header::after {
+    content: "";
+    flex: none;
+    margin-inline-start: auto;
+    width: clamp(80px, 16cqi, 120px);
+    aspect-ratio: 2.47;
+    background: currentColor;
+    mask: url(../img/logo.svg) center / contain no-repeat;
+}
+
+.overview-header #overviewCreate {
+    order: 1;
+    flex: none;
+    max-width: 45%;
+}
+
+#overviewGreeting {
+    margin: 0;
+    font-size: clamp(26px, 4cqi, 38px);
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -.025em;
+    color: inherit;
+    overflow-wrap: anywhere;
+}
+
+.overview-content h2 {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: inherit;
+    font-weight: 700;
+    line-height: 1.4;
+    margin: 0;
+}
+
+.overview-content svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.overview-search, #overviewResults, #analytics-recent, #analytics-content-intro #ulAnalytics > li {
+    background: var(--color-main-background);
+    color: var(--color-main-text);
+    border-radius: var(--overview-radius);
+    box-shadow: var(--overview-shadow);
+}
+
+.overview-search {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-block: 22px;
+    padding-inline: 16px;
+    color: var(--color-text-maxcontrast);
+}
+
+.overview-search:focus-within {
+    outline: 3px solid var(--color-background-plain-text, var(--color-main-text));
+    outline-offset: 3px;
+}
+
+#overviewSearch {
+    border: 0 !important;
+    box-shadow: none;
+    background: transparent;
+    color: var(--color-main-text);
+    flex: 1;
+    min-width: 0;
+    height: 50px;
+    margin: 0;
+    font-size: 16px;
+}
+
+#overviewSearch::placeholder {
+    color: var(--color-text-maxcontrast);
+    opacity: 1;
+}
+
+.overview-search:focus-within kbd {
+    display: none;
+}
+
+.overview-search kbd {
+    border: 1px solid var(--color-border);
+    background-color: var(--color-background-hover);
+    border-radius: var(--border-radius);
+    padding: 0 6px;
+}
+
+#overviewResults {
+    position: absolute;
+    inset: calc(100% + 6px) 0 auto;
+    max-height: 48vh;
+    overflow-y: auto;
+    padding: 6px;
+    margin: 0;
+}
+
+#overviewResults > li {
+    height: auto;
+    padding: 0;
+    white-space: normal;
+    border-radius: var(--border-radius-large);
+}
+
+#overviewResults > li:not(:has(a)) {
+    padding: 12px;
+}
+
+.overview-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--overview-gap);
+    align-items: start;
+}
+
+#ulQuickstart {
+    display: grid;
+    position: relative;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    color: white;
+    background: color-mix(in srgb, var(--color-primary-element) 20%, #101f30);
+    border-radius: var(--overview-radius);
+    padding: 14px 12px;
+    padding-inline-end: 36px;
+    margin-bottom: 24px;
+    box-shadow: var(--overview-shadow);
+}
+
+#overviewCreate {
+    position: relative;
+    margin: 0;
+}
+
+#analytics-content-intro .overview-action {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 7px clamp(6px, 1.5cqi, 18px);
+    margin: 0;
+    min-height: 54px;
+    border: none;
+    border-radius: var(--border-radius-large);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    line-height: 1.3;
+    font-size: 15px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#analytics-content-intro .overview-action:hover {
+    background-color: rgb(255 255 255 / 10%);
+}
+
+#ulQuickstart :is(.overview-action, #hideQuickstart):focus-visible {
+    outline: 2px solid white;
+    outline-offset: -2px;
+}
+
+#newReportButton::-webkit-details-marker {
+    display: none;
+}
+
+.overview-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 50%;
+}
+
+#newReportButton .overview-icon {
+    background: #0079bc;
+}
+
+#newReportButton .overview-icon::before {
+    content: "";
+    width: 24px;
+    height: 24px;
+    background: white;
+    mask: url(../img/add.svg) center / contain no-repeat;
+}
+
+#infoBoxIntro .overview-icon {
+    background: #007e83;
+}
+
+#infoBoxWiki .overview-icon {
+    background: #685bbd;
+}
+
+#infoBoxWiki > svg {
+    width: 15px;
+    margin-inline-start: -5px;
+}
+
+#hideQuickstart {
+    inset: 0 auto auto;
+    inset-inline-end: 0;
+    opacity: .9;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    background: none;
+}
+
+#hideQuickstart::before {
+    content: "";
+    display: block;
+    margin: auto;
+    width: 18px;
+    height: 18px;
+    background: white;
+    mask: var(--icon-close-dark) center / contain no-repeat;
+}
+
+.overview-header .overview-create-label, #ulQuickstart .overview-new-label {
+    display: none;
+}
+
+#analytics-content-intro .overview-header .overview-action {
+    border-radius: var(--border-radius-pill);
+    background: var(--color-main-background);
+    color: var(--color-main-text);
+    min-height: 40px;
+    padding: 4px 16px 4px 10px;
+}
+
+.overview-header #newReportButton .overview-icon {
+    background: none;
+    width: 24px;
+    height: 24px;
+}
+
+.overview-header #newReportButton .overview-icon::before {
+    background: currentColor;
+}
+
+#overviewNewMenu {
+    position: absolute;
+    inset: calc(100% + 6px) auto auto;
+    inset-inline-start: 0;
+    z-index: 2;
+    width: max-content;
+    background: var(--color-main-background);
+    max-width: 80vw;
+    color: var(--color-main-text);
+    text-align: start;
+}
+
+.overview-header #overviewNewMenu {
+    inset-inline: auto 0;
+    z-index: 4;
+}
+
+#overviewNewMenu a {
+    display: flex;
+    align-items: center;
+    min-height: var(--default-clickable-area);
+    padding-inline: 12px;
+}
+
+.overview-heading {
+    margin-bottom: 12px;
+}
+
+#overviewFavorites .icon-starred {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    background-size: contain;
+    filter: brightness(1.45);
+}
+
+#analytics-content-intro #ulAnalytics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--overview-gap);
+}
+
+.overview-empty {
+    grid-column: 1 / -1;
+    padding: 40px 20px;
+    text-align: center;
+}
+
+.overview-empty .icon-analytics-star {
+    display: block;
+    width: 36px;
+    height: 36px;
+    margin: 0 auto 8px;
+    background: var(--color-primary-element);
+    mask: var(--analytics-navigation-icon) center / contain no-repeat;
+}
+
+.overview-empty strong {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 18px;
+}
+
+#analytics-content-intro .analyticsWidgetItem > a {
+    display: flex;
+    flex-direction: column;
+    padding: 18px;
+    gap: 14px;
+    min-height: 212px;
+    height: 100%;
+    border-radius: inherit;
+    color: inherit;
+}
+
+#analytics-content-intro .analyticsWidgetItem > a:is(:hover, :focus-visible) {
+    outline: 3px solid var(--color-background-plain-text, var(--color-main-text));
+    outline-offset: 2px;
+}
+
+#analytics-content-intro .analyticsWidgetReport {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+#analytics-content-intro .analyticsWidgetSmall {
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--color-text-maxcontrast);
+}
+
+#analytics-content-intro .analyticsWidgetItem:has(canvas) .analyticsWidgetSmall {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+#analytics-content-intro :is(.analyticsWidgetReport, .analyticsWidgetSmall) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+
+#analytics-content-intro .analyticsWidgetContent2 {
+    margin-block: auto;
+    container-type: inline-size;
+}
+
+#analytics-content-intro .analyticsWidgetValue {
+    text-align: start;
+    font-size: clamp(22px, 20cqi, 44px);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+    letter-spacing: -.035em;
+    font-weight: 700;
+}
+
+#analytics-content-intro .analyticsWidgetIcon {
+    max-width: 100%;
+    background-size: 72px;
+}
+
+#analytics-content-intro .analyticsWidgetContent2 > div:has(canvas) {
+    position: relative;
+    height: 108px;
+}
+
+#analytics-recent {
+    padding: 18px 12px 12px;
+}
+
+#analytics-recent-heading {
+    font-size: 16px !important;
+    padding-inline: 8px;
+    margin-bottom: 10px;
+}
+
+#analytics-recent-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 4px;
+}
+
+.analytics-overview-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: center;
+    padding: 10px;
+    border-radius: var(--border-radius-large);
+}
+
+.analytics-overview-item:is(:hover, :focus-visible) {
+    background-color: var(--color-background-hover);
+}
+
+.analytics-overview-item .overview-icon {
+    grid-row: span 2;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--border-radius-large);
+    color: var(--color-primary-element);
+    background: color-mix(in srgb, currentColor 12%, var(--color-main-background));
+}
+
+.analytics-overview-item[data-item_type="panorama"] .overview-icon {
+    color: color-mix(in srgb, #8055cb 80%, var(--color-main-text));
+}
+
+.analytics-overview-item[data-item_type="dataset"] .overview-icon {
+    color: color-mix(in srgb, #00a193 80%, var(--color-main-text));
+}
+
+#analytics-content-intro .analytics-overview-item .analytics-navigation-menu-icon {
+    margin: 0;
+}
+
+.analytics-overview-name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+#analytics-recent-list .analytics-overview-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.analytics-overview-type {
+    font-size: 12px;
+    color: var(--color-text-maxcontrast);
+}
+
+@container overview (min-width: 860px) {
+    .overview-layout:has(#analytics-recent:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr) 25%;
+    }
+
+    #analytics-recent-list {
+        grid-template-columns: 1fr;
+    }
+
+    .overview-layout:not(:has(#ulAnalytics > li:nth-child(4))) #analytics-recent:has(li:nth-child(3)) {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        align-self: stretch;
+    }
+
+    #analytics-recent-list > li {
+        display: grid;
+        align-items: center;
+    }
+
+    #analytics-recent-list > li + li {
+        border-top: 1px solid var(--color-border);
+        padding-top: 4px;
+    }
+}
+
+@container overview (max-width: 630px) {
+    .overview-header {
+        gap: 8px;
+    }
+
+    .overview-header:has(#overviewCreate)::after {
+        width: 32px;
+        aspect-ratio: 1;
+        mask-image: url(../img/app.svg);
+    }
+
+    .overview-layout {
+        --overview-gap: 10px;
+    }
+
+    #analytics-content-intro #ulAnalytics {
+        display: flex;
+        flex-wrap: wrap;
+    }
+
+    #analytics-content-intro #ulAnalytics > li {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    #analytics-content-intro #ulAnalytics > li:has(.analyticsWidgetValue) {
+        flex-basis: calc(50% - var(--overview-gap));
+    }
+
+    #analytics-content-intro .analyticsWidgetItem > a {
+        padding: 12px;
+        min-height: 144px;
+    }
+
+    #analytics-content-intro .analyticsWidgetReport {
+        font-size: 14px;
+    }
+
+    #analytics-content-intro .overview-action {
+        flex-direction: column;
+        text-align: center;
+        font-size: 13px;
+        padding-inline: 2px;
+        gap: 6px;
+    }
+
+    #analytics-content-intro .overview-header .overview-action {
+        flex-direction: row;
+    }
+
+    #infoBoxWiki > svg, .overview-search kbd {
+        display: none;
+    }
+
+    .overview-search {
+        gap: 8px;
+        padding-inline: 10px;
+    }
+
+    #overviewSearch::placeholder {
+        font-size: 13px;
+    }
+}
+
+@media (max-width: 1023px) {
+    #analytics-content-intro {
+        padding-block-start: 52px;
+    }
+
+    #app-content:has(#analytics-content-intro:not([hidden])) #mobileNavigationToggle {
+        background: transparent;
+        color: var(--color-background-plain-text, var(--color-main-text));
+    }
+
+    #app-content:has(#analytics-content-intro:not([hidden])) #mobileNavigationToggle::before {
+        content: "";
+        display: block;
+        width: 24px;
+        height: 24px;
+        margin: auto;
+        background: currentColor;
+        mask: var(--icon-menu-dark) center / contain no-repeat;
+    }
+}

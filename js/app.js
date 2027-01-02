@@ -162,9 +162,7 @@ Object.assign(OCA.Analytics.Core = {
 
         OCA.Analytics.Report.reportOptionsEventlisteners();
         OCA.Analytics.Panorama.reportOptionsEventlisteners();
-        document.getElementById("infoBoxReport").addEventListener('click', OCA.Analytics.Navigation.handleNewButton);
-        document.getElementById("infoBoxIntro").addEventListener('click', OCA.Analytics.Wizard.showFirstStart);
-        document.getElementById("infoBoxWiki").addEventListener('click', OCA.Analytics.Core.openWiki);
+        OCA.Analytics.Overview.init();
         document.getElementById('fullscreenToggle').addEventListener('click', OCA.Analytics.Visualization.toggleFullscreen);
         document.getElementById('saveIcon').addEventListener('click', OCA.Analytics.Filter.handleSaveButton);
 
@@ -197,7 +195,7 @@ Object.assign(OCA.Analytics.Core = {
      */
     handleMenusDocumentClick: function (evt) {
         const target = evt.target instanceof Element ? evt.target : evt.target?.parentElement;
-        if (!target || target.closest('#optionsMenuIcon, #newReportButton, #infoBoxReport, .newMenuToggle, .menuButton, #settingsButton')) {
+        if (!target || target.closest('#optionsMenuIcon, .menuButton, #settingsButton')) {
             return;
         }
 
@@ -249,13 +247,6 @@ Object.assign(OCA.Analytics.Core = {
             console.warn('Failed to parse analytics initial state for key:', key, error);
             return false;
         }
-    },
-
-    /**
-     * Open project wiki in a new browser tab
-     */
-    openWiki: function () {
-        window.open('https://github.com/rello/analytics/wiki', '_blank');
     }
 });
 

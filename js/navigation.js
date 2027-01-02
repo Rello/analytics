@@ -143,66 +143,42 @@ OCA.Analytics.Navigation = {
         return anchor;
     },
 
-    buildNavigation: function (data) {
+    buildNavigation: function (data = []) {
         OCA.Analytics.Sidebar?.close?.();
         const nav = document.getElementById('navigationDatasets');
         nav.innerHTML = '';
 
         nav.appendChild(OCA.Analytics.Navigation.buildOverviewButton());
-        if (data === undefined || data.length === 0) {
-            nav.appendChild(OCA.Analytics.Navigation.buildIntroRow());
-        } else {
-            nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Favorites'), 'section-favorites', 'icon-analytics-star'));
-            nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Panoramas'), 'section-panoramas', 'icon-analytics-panorama'));
-            nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Reports'), 'section-reports', 'icon-analytics-report'));
-            nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Datasets'), 'section-datasets', 'icon-analytics-dataset'));
+        nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Favorites'), 'section-favorites', 'icon-analytics-star'));
+        nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Panoramas'), 'section-panoramas', 'icon-analytics-panorama'));
+        nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Reports'), 'section-reports', 'icon-analytics-report'));
+        nav.appendChild(OCA.Analytics.Navigation.buildSection(t('analytics', 'Datasets'), 'section-datasets', 'icon-analytics-dataset'));
 
-            for (let navigation of data) {
-                let rootId = 'section-reports';
-                if (navigation.item_type === 'panorama') {
-                    rootId = 'section-panoramas';
-                } else if (navigation.item_type === 'dataset') {
-                    rootId = 'section-datasets';
-                }
+        for (let navigation of data) {
+            let rootId = 'section-reports';
+            if (navigation.item_type === 'panorama') {
+                rootId = 'section-panoramas';
+            } else if (navigation.item_type === 'dataset') {
+                rootId = 'section-datasets';
+            }
 
-                // always render the item in its original section
-                OCA.Analytics.Navigation.buildNavigationRow(navigation, rootId);
+            // always render the item in its original section
+            OCA.Analytics.Navigation.buildNavigationRow(navigation, rootId);
 
-                // additionally show favorites in the favorites section
-                if (parseInt(navigation.favorite) === 1 &&
-                    parseInt(navigation.type) !== OCA.Analytics.TYPE_GROUP) {
-                    OCA.Analytics.Navigation.buildNavigationRow(navigation, 'section-favorites');
-                }
+            // additionally show favorites in the favorites section
+            if (parseInt(navigation.favorite) === 1 &&
+                parseInt(navigation.type) !== OCA.Analytics.TYPE_GROUP) {
+                OCA.Analytics.Navigation.buildNavigationRow(navigation, 'section-favorites');
             }
         }
 
         nav.appendChild(OCA.Analytics.Navigation.buildNewGroupPlaceholder());
-        nav.appendChild(OCA.Analytics.Navigation.buildNewButton()); // first pinned
-        nav.appendChild(OCA.Analytics.Navigation.buildSettingsButton()); // second pinned
-        // no secondary pinned buttons
-    },
-
-    buildNewButton: function () {
-        let li = document.createElement('li');
-        li.classList.add('pinned', 'first-pinned');
-        let navigationEntrydiv = document.createElement('div');
-        navigationEntrydiv.classList.add('app-navigation-entry');
-        let a = document.createElement('a');
-        a.classList.add('icon-add', 'svg', 'analytics-navigation-icon');
-        a.id = 'newReportButton';
-        a.href = '#';
-        a.addEventListener('click', OCA.Analytics.Navigation.handleNewButton);
-        a.innerText = t('analytics', 'New');
-
-        li.appendChild(navigationEntrydiv);
-        navigationEntrydiv.appendChild(a);
-        navigationEntrydiv.appendChild(OCA.Analytics.Navigation.buildNewMenu());
-        return li;
+        nav.appendChild(OCA.Analytics.Navigation.buildSettingsButton());
     },
 
     buildSettingsButton: function () {
         let li = document.createElement('li');
-        li.classList.add('pinned', 'second-pinned');
+        li.classList.add('pinned');
         let navigationEntrydiv = document.createElement('div');
         navigationEntrydiv.classList.add('app-navigation-entry');
         const button = document.createElement('button');
@@ -218,32 +194,6 @@ OCA.Analytics.Navigation = {
         navigationEntrydiv.appendChild(button);
         return li;
     },
-
-
-    buildNewMenu: function () {
-        let menu = document.importNode(document.getElementById('templateNewMenu').content, true);
-        menu = menu.firstElementChild;
-
-        menu.querySelector('#newMenuReport').addEventListener('click', function (evt) {
-            evt.stopPropagation();
-            OCA.Analytics.Navigation.handleNewMenu('report');
-        });
-        menu.querySelector('#newMenuPanorama').addEventListener('click', function (evt) {
-            evt.stopPropagation();
-            OCA.Analytics.Navigation.handleNewMenu('panorama');
-        });
-        menu.querySelector('#newMenuDataset').addEventListener('click', function (evt) {
-            evt.stopPropagation();
-            OCA.Analytics.Navigation.handleNewMenu('dataset');
-        });
-        menu.querySelector('#newMenuImport').addEventListener('click', function (evt) {
-            evt.stopPropagation();
-            OCA.Analytics.Navigation.handleImportButton();
-        });
-
-        return menu;
-    },
-
 
     buildNewGroupPlaceholder: function () {
         let li = document.createElement('li');
@@ -263,24 +213,6 @@ OCA.Analytics.Navigation = {
 
         div.appendChild(a);
         li.appendChild(div);
-        return li;
-    },
-
-    buildIntroRow: function () {
-        let text;
-        if (OCA.Analytics.isPanorama) {
-            // TRANSLATORS "Panorama" will be a product name. Do not translate, just capitalize if required
-            text = t('analytics', 'No panorama yet');
-        } else {
-            text = t('analytics', 'No report yet');
-        }
-
-        let li = document.createElement('li');
-        li.classList.add('newMenuToggle');
-        li.innerHTML = '<div class="infoBox" style="margin-top: 50px;">' +
-            '<img src="' + OC.imagePath('analytics', 'infoReport') + '" alt="info">\n' +
-            '<div class="infoBoxHeader">' + text + '</div>\n';
-        li.addEventListener('click', OCA.Analytics.Navigation.handleNewButton);
         return li;
     },
 
@@ -639,27 +571,6 @@ OCA.Analytics.Navigation = {
         return navigationMenu;
     },
 
-    handleNewButton: function (evt) {
-        evt?.preventDefault();
-        const openMenu = document.querySelector('.app-navigation-entry-menu.open');
-        if (openMenu && openMenu.id !== 'newMenu') {
-            openMenu.classList.remove('open');
-        }
-
-        const menu = document.getElementById('newMenu');
-        menu.classList.toggle('open');
-    },
-
-    handleNewMenu: function (type) {
-        const menu = document.getElementById('newMenu');
-        menu.classList.remove('open');
-
-        const handler = OCA.Analytics.handlers['create']?.[type];
-        if (handler) {
-            handler();
-        }
-    },
-
     /**
      * Warn about unsaved changes before leaving the current view
      * and offer to save the report using the existing notification system.
@@ -886,10 +797,8 @@ OCA.Analytics.Navigation = {
     },
 
     handleImportButton: function () {
-        const menu = document.getElementById('newMenu');
         const fileInput = document.getElementById('importFile');
         const importButton = document.getElementById('newMenuImport');
-        menu?.classList.remove('open');
         fileInput.click();
         fileInput.value = '';
         fileInput.onchange = async () => {
@@ -1307,39 +1216,12 @@ OCA.Analytics.Recent = {
             const items = await response.json();
             if (requestId !== this.requestId) return;
             for (const item of items) {
-                list.appendChild(this.buildItem(item));
+                list.appendChild(OCA.Analytics.Overview.buildItem(item));
             }
             section.hidden = list.childElementCount === 0;
         } catch (error) {
             console.warn('Could not load recently opened items', error);
         }
-    },
-
-    buildItem: function ({item_type: type, id, name}) {
-        const labels = {
-            // TRANSLATORS: Noun, the type of an item on the overview.
-            report: t('analytics', 'Report'),
-            // TRANSLATORS: Noun, a dashboard containing multiple reports.
-            panorama: t('analytics', 'Panorama'),
-            // TRANSLATORS: Noun, the type of an item on the overview.
-            dataset: t('analytics', 'Dataset')
-        };
-        const row = document.importNode(document.getElementById('templateOverviewItem').content, true);
-        const link = row.querySelector('a');
-        link.href = OCA.Analytics.Navigation.getNavigationTuple(type, id)[0];
-        link.dataset.item_type = type;
-        link.dataset.id = id;
-        row.querySelector('.analytics-overview-name').textContent = name;
-        row.querySelector('.analytics-overview-type').textContent = labels[type];
-        link.addEventListener('click', event => {
-            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            const anchor = OCA.Analytics.Navigation.revealItem(type, id);
-            if (anchor) {
-                event.preventDefault();
-                anchor.click();
-            }
-        });
-        return row;
     }
 };
 
@@ -1350,6 +1232,4 @@ document.addEventListener('DOMContentLoaded', function () {
         OCA.Analytics.Wizard.showFirstStart();
         OCA.Analytics.Wizard.demo({firstStart: true});
     }
-
-    document.getElementById('wizardStart').addEventListener('click', OCA.Analytics.Wizard.showFirstStart);
 });

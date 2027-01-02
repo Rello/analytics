@@ -69,7 +69,6 @@ const config = buildScenarioConfig('55');
 
         for (const width of [390, 320]) {
             await page.setViewportSize({width, height: 844});
-            await page.locator('#mobileNavigationToggle').click();
             await openWizard();
             for (const id of ['wizardNewName', 'wizardNewSubheader', 'wizardNewGrouping']) {
                 await page.locator('#' + id).scrollIntoViewIfNeeded();

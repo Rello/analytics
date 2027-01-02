@@ -277,6 +277,12 @@ OCA.Analytics.Dashboard = {
             subheader = failed ? jsondata.error : t('analytics', 'No data found');
         }
         const widgetRow = OCA.Analytics.Dashboard.buildWidgetRow(report, reportId, subheader, data, jsondata);
+        if (widgetItem.closest('#analytics-content-intro')) {
+            const subtitle = widgetRow.querySelector('.analyticsWidgetSmall');
+            subtitle.title = subtitle.textContent;
+            const value = widgetRow.querySelector('.analyticsWidgetValue');
+            if (value) value.title = value.textContent;
+        }
         widgetItem.replaceChildren(widgetRow);
         widgetItem.addEventListener('click', OCA.Analytics.Dashboard.handleNavigationClicked);
 
@@ -303,6 +309,9 @@ OCA.Analytics.Dashboard = {
     },
 
     buildEmptyState: function () {
+        const overview = document.getElementById('templateOverviewEmpty');
+        if (overview) return document.importNode(overview.content, true);
+
         const emptyState = document.createElement('li');
         emptyState.textContent = t('analytics', 'Add a report to the favorites to be shown here.');
         return emptyState;

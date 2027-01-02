@@ -186,7 +186,7 @@ button, .button {
     transform: translateY(-50%);
 }
 
-#app-navigation .analytics-navigation-menu-icon {
+:is(#app-navigation, #analytics-content-intro) .analytics-navigation-menu-icon {
     background-color: currentColor;
     background-image: none !important;
     display: inline-block;
@@ -205,12 +205,12 @@ button, .button {
 }
 
 #app-navigation .icon-analytics-overview { --analytics-navigation-icon: url(../img/overview.svg); }
-#app-navigation .icon-analytics-star { --analytics-navigation-icon: url(../img/star.svg); }
-#app-navigation .icon-analytics-panorama { --analytics-navigation-icon: url(../img/panorama.svg); }
-#app-navigation .icon-analytics-report { --analytics-navigation-icon: url(../img/report.svg); }
-#app-navigation .icon-analytics-dataset { --analytics-navigation-icon: url(../img/dataset.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-star { --analytics-navigation-icon: url(../img/star.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-panorama { --analytics-navigation-icon: url(../img/panorama.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-report { --analytics-navigation-icon: url(../img/report.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-dataset { --analytics-navigation-icon: url(../img/dataset.svg); }
 #app-navigation .icon-analytics-settings { --analytics-navigation-icon: url(../img/settings.svg); }
-#app-navigation .icon-analytics-import { --analytics-navigation-icon: url(../img/download.svg); }
+:is(#app-navigation, #analytics-content-intro) .icon-analytics-import { --analytics-navigation-icon: url(../img/download.svg); }
 #app-navigation .icon-analytics-rename { --analytics-navigation-icon: url(../img/rename.svg); }
 #app-navigation .icon-folder { --analytics-navigation-icon: var(--icon-folder-dark); }
 #app-navigation .icon-shared { --analytics-navigation-icon: var(--icon-shared-dark); }
@@ -325,11 +325,8 @@ button, .button {
     top: 44px;
 }
 
-#app-navigation > ul > li.pinned.first-pinned {
-    margin-top: auto !important;
-}
-
 #app-navigation > ul > li.pinned {
+    margin-top: auto !important;
     order: 2;
 }
 
@@ -433,7 +430,6 @@ button, .button {
     }
 }
 
-#analytics-content-into,
 #analytics-content-report,
 #analytics-content-panorama,
 #analytics-content-dataset {
@@ -443,43 +439,6 @@ button, .button {
 
 #analytics-content-dataset {
     padding: 20px 30px;
-}
-
-#analytics-content-intro {
-    padding: 30px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-
-#analytics-recent {
-    width: min(100%, 28rem);
-}
-
-#analytics-recent-heading {
-    text-align: center;
-}
-
-.analytics-overview-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    min-height: var(--default-clickable-area);
-    padding-inline: 12px;
-    border-radius: var(--border-radius-large);
-}
-
-.analytics-overview-item:is(:hover, :focus-visible) {
-    background: var(--color-background-hover);
-}
-
-.analytics-overview-name {
-    overflow-wrap: anywhere;
-}
-
-.analytics-overview-type {
-    color: var(--color-text-maxcontrast);
 }
 
 #app-sidebar .close {
@@ -1466,45 +1425,6 @@ button.analytics-options {
 
 #navigationDatasets a[data-editing="true"] ~ .app-navigation-entry-utils .menuButton {
     display: none;
-}
-
-.infoBox {
-    background-color: var(--color-main-background);
-    padding: 5px;
-    box-shadow: 2px 2px 5px var(--color-background-darker);
-    width: 170px;
-    margin: 0 auto;
-}
-
-.infoBox:hover {
-    background: var(--color-background-hover);
-    cursor: pointer;
-}
-
-.infoBox > img {
-    filter: var(--background-invert-if-dark);
-    height: 80px;
-    margin: 0 auto;
-    display: block;
-    cursor: pointer;
-}
-
-.infoBox > .infoBoxHeader {
-    vertical-align: middle;
-    width: 100%;
-    margin-top: 10px;
-    text-align: center;
-    font-weight: bold;
-    color: var(--color-main-text);
-    cursor: pointer;
-}
-
-.infoBox > .infoBoxText {
-    width: 100%;
-    color: var(--color-text-maxcontrast);
-    font-style: italic;
-    text-align: center;
-    cursor: pointer;
 }
 
 #analyticsDialogContent {
@@ -3540,12 +3460,6 @@ div[id^="analytics-content"] .button:not(.analyticsPrimary):hover,
     to {
         opacity: 1;
     }
-}
-
-#app-navigation #newMenu {
-    top: auto;
-    bottom: 44px;
-    left: 0;
 }
 
 .popovermenu {

@@ -154,7 +154,7 @@
             </div>
             <br>
             <div class="description-block">
-                <p><?php p($l->t('You can open this introduction again by selecting "Introduction" in the Analytics settings section.')); ?></p>
+                <p><?php p($l->t('To reopen this introduction, select "Take a tour" in Quickstart on the Analytics overview.')); ?></p>
             </div>
         </div>
         <div class="description-wide">

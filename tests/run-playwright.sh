@@ -31,7 +31,7 @@ fi
 
 unset ANALYTICS_ISOLATED_URL
 case "$SCENARIO" in
-  57|admin-datasources|tests/playwright/57_admin_datasources.js|58|admin-usage|tests/playwright/58_admin_usage.js|59|recently-opened|tests/playwright/59_recently_opened.js|isolated)
+  57|admin-datasources|tests/playwright/57_admin_datasources.js|58|admin-usage|tests/playwright/58_admin_usage.js|59|recently-opened|tests/playwright/59_recently_opened.js|60|overview|tests/playwright/60_overview.js|isolated)
     source "$SCRIPT_DIR/playwright/fixtures/isolated-nextcloud.sh"
     ;;
 esac

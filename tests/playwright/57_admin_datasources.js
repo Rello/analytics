@@ -113,6 +113,7 @@ async function save(ui) {
         const loads = () => fixtureApi(user, 'dataload?datasetId=' + datasetId);
         const before = await loads();
         assert.equal(before.dataloads[0].schedule, 'h');
+        await user.locator('#overviewButton').click();
         const picker = await openPicker(user);
         assert.equal(await picker.count(), 1);
         await user.locator('#wizardNewDatasource').selectOption('1');

@@ -97,7 +97,8 @@ port and removes it on exit. The isolated group is excluded from normal suites.
 Run `./tests/run-playwright.sh 58` to check admin-only usage totals and dataset
 details on a disposable instance. Run `./tests/run-playwright.sh 59` for recently
 opened items, including access revocation, without changing your own history.
-Use `./tests/run-playwright.sh isolated` for all three.
+Run `./tests/run-playwright.sh 60` for overview search, navigation and Quickstart.
+Use `./tests/run-playwright.sh isolated` for all four.
 
 ### Isolation and results
 

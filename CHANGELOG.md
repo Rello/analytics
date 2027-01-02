@@ -12,6 +12,7 @@
 - Enhance share audit log entries so administrators can filter sharing events on Nextcloud 36. [#630](https://github.com/Rello/analytics/pull/630) by @AndyScherzinger
 
 ### Changed
+- The redesigned overview has search, larger favorites, single-line titles for recent items and a collapsible Quickstart bar. The New menu and introduction move from the sidebar to the overview.
 - Rename “Local” data sources to “Nextcloud Files” and capitalize “CSV” for both file and external sources.
 - Enhance value precision to ten decimal places in stored datasets.
 - Update PhpSpreadsheet to 5.13.0 for spreadsheet import and formula fixes.
